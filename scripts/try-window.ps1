@@ -104,6 +104,7 @@ function Wait-Title([string]$title) {
 Get-ChildItem $data -Filter *.xml -ErrorAction SilentlyContinue | Remove-Item
 $updateOff = '<?xml version="1.0"?><ReversiUpdateState><mAuto>false</mAuto><mLastCheck>2027-01-01T00:00:00Z</mLastCheck></ReversiUpdateState>'
 $updatePath = Join-Path $data 'Update.xml'
+New-Item $data -ItemType Directory -Force | Out-Null # The app makes it at its first start.
 Set-Content -Path $updatePath -Encoding UTF8 $updateOff
 Start-App
 try {
