@@ -200,9 +200,10 @@ try {
   [void](Wait-For { (Get-Moves) -match '^1g5 2' } 'the move with the space key')
   Send-Keys '{F2}'
   Wait-Moves '' $false
-  Send-Keys '{ESC}{ENTER}'
-  Start-Sleep -Seconds 1
-  Wait-Moves '' $false
+  # Escape hides the cursor, so the next arrow only shows it again, still at g5.
+  Send-Keys '{ESC}{RIGHT}{ENTER}'
+  [void](Wait-For { (Get-Moves) -match '^1g5 2' } 'the move after the cursor was hidden')
+  Assert $true 'the cursor comes back where it was'
   Stop-App
 } finally {
   if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
