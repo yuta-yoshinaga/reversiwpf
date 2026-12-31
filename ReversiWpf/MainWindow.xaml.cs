@@ -414,18 +414,25 @@ namespace ReversiWpf
 					stringFormat.Alignment = StringAlignment.Center;
 					stringFormat.LineAlignment = StringAlignment.Center;
 					g.DrawString(text, fnt, curBru3, rect1, stringFormat);
+					stringFormat.Dispose();
 					//リソースを解放する
 					fnt.Dispose();
 				}
 				// リソースを解放する
 				g.Dispose();
+				curPen1.Dispose();
+				curBru1.Dispose();
+				if(curBru2 != null) curBru2.Dispose();
+				curBru3.Dispose();
 				// curPictに表示する
 				System.Windows.Controls.Image img = new System.Windows.Controls.Image();
 				img.Source = this.ToImageSource(canvas);
 				img.Width = canvas.Width;
 				img.Height = canvas.Height;
+				canvas.Dispose();
 				Canvas.SetLeft(img, 0);
 				Canvas.SetTop(img, 0);
+				curPict.Children.Clear();
 				curPict.Children.Add(img);
 			}
 		}
