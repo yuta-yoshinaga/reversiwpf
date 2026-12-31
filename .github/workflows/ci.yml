@@ -49,22 +49,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the app
-        shell: pwsh
-        run: ./scripts/build-app.ps1
-      - name: Start the app
-        shell: pwsh
-        run: ./scripts/smoke-app.ps1 artifacts/app/ReversiWpf.exe
-      - name: Check that the start test can fail
-        shell: pwsh
-        run: |
-          $failed = $false
-          try { ./scripts/smoke-app.ps1 "$env:SystemRoot\System32\whoami.exe" } catch { $failed = $true; "refused: $_" }
-          if (-not $failed) { throw 'smoke-app accepted a program without a window' }
-          exit 0
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # 0.0.2 is a test-only version and is not published.
+      - uses: ./.github/actions/windows-app
         with:
-          name: app
-          path: artifacts/app
-          if-no-files-found: error
-          retention-days: 14
+          version: 0.0.2
