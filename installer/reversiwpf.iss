@@ -1,0 +1,91 @@
+#ifndef AppVersion
+  #error AppVersion must be supplied with /DAppVersion
+#endif
+
+[Setup]
+; Keep this ID and the names: updates find the existing installation by them.
+AppId={{A0F5E99B-E37E-40BE-9D77-1D897347D430}
+AppName=ReversiWpf
+AppVersion={#AppVersion}
+AppVerName=ReversiWpf {#AppVersion}
+UninstallDisplayName=ReversiWpf
+AppPublisher=Y.Y Magic
+AppPublisherURL=https://github.com/yuta-yoshinaga/reversiwpf
+AppSupportURL=https://github.com/yuta-yoshinaga/reversiwpf
+VersionInfoVersion={#AppVersion}
+DefaultDirName={autopf}\ReversiWpf
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+SetupIconFile=..\ReversiWpf\favicon.ico
+UninstallDisplayIcon={app}\ReversiWpf.exe
+OutputDir=..\artifacts\installer
+OutputBaseFilename=ReversiWpf-Setup-{#AppVersion}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+
+[Languages]
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
+
+[Files]
+Source: "..\artifacts\app\ReversiWpf.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\artifacts\app\ReversiWpf.exe.config"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\ReversiWpf"; Filename: "{app}\ReversiWpf.exe"
+Name: "{autodesktop}\ReversiWpf"; Filename: "{app}\ReversiWpf.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\ReversiWpf.exe"; Description: "{cm:LaunchProgram,ReversiWpf}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function InitializeSetup(): Boolean;
+begin
+  Result := IsDotNetInstalled(net461, 0);
+  if not Result then
+    SuppressibleMsgBox(FmtMessage(SetupMessage(msgWinVersionTooLowError), ['.NET Framework', '4.6.1']), mbCriticalError, MB_OK, IDOK);
+end;
+
+// Windows may keep the executable locked for a moment after the app exits.
+function IsAppLocked(AppPath: string): Boolean;
+var
+  LockFile: TFileStream;
+  Retry: Integer;
+begin
+  Result := True;
+  for Retry := 0 to 12 do
+  begin
+    try
+      LockFile := TFileStream.Create(AppPath, fmOpenReadWrite or fmShareExclusive);
+      LockFile.Free;
+      Result := False;
+      Exit;
+    except
+      if Retry < 12 then
+        Sleep(250);
+    end;
+  end;
+end;
+
+// Removing the files of a running app would leave half of it behind.
+function InitializeUninstall(): Boolean;
+var
+  AppPath: string;
+begin
+  Result := True;
+  AppPath := ExpandConstant('{app}\ReversiWpf.exe');
+  if not FileExists(AppPath) then
+    Exit;
+  while IsAppLocked(AppPath) do
+    if SuppressibleMsgBox(FmtMessage(SetupMessage(msgUninstallAppRunningError), ['ReversiWpf']), mbError, MB_OKCANCEL, IDCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+end;

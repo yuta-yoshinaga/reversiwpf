@@ -6,7 +6,7 @@
 
 ## Usage
 ### Download
-[Releases](https://github.com/yuta-yoshinaga/reversiwpf/releases) から zip をダウンロードして展開し、`ReversiWpf.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため、Windows の警告が出たり、起動がブロックされたりすることがあります。
+通常は [Releases](https://github.com/yuta-yoshinaga/reversiwpf/releases) から `ReversiWpf-Setup-x.y.z.exe` をダウンロードして実行してください。管理者権限は不要で、使っているユーザーだけにインストールされます。インストールせずに使う場合は zip をダウンロードして展開し、`ReversiWpf.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため「Windows によって PC が保護されました」と表示されたら、「詳細情報」→「実行」を選んでください。アンインストールは Windows の設定の「アプリ」から行えます。設定は `C:\ProgramData\Y.Y Magic\ReversiWpf` に残ります。
 
 ### Install
 ```sh
