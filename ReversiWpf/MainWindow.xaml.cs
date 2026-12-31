@@ -71,6 +71,8 @@ namespace ReversiWpf
 		public MainWindow()
 		{
 			InitializeComponent();
+			this.Height = Math.Min(this.Height, SystemParameters.WorkArea.Height);
+			this.Width = Math.Min(this.Width, SystemParameters.WorkArea.Width);
 			oldSize.Width = 0;
 			oldSize.Height = 0;
 
@@ -280,7 +282,9 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		public void ViewMsgDlgLocal(string title , string msg)
 		{
-			MessageBox.Show(msg, title, MessageBoxButton.OK, MessageBoxImage.Information);
+			// *** 親を決めないと、別のアプリの使用中に出たメッセージが本体の裏に隠れる *** //
+			Window owner = this.OwnedWindows.Cast<Window>().LastOrDefault(w => w.IsVisible) ?? this;
+			MessageBox.Show(owner, msg, title, MessageBoxButton.OK, MessageBoxImage.Information);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -537,16 +541,17 @@ namespace ReversiWpf
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiWpf");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiWpf\\" + "AppSetting.xml";
 
-			SettingWindow form = new SettingWindow(this.m_AppSettings);
+			SettingWindow form = new SettingWindow(this.m_AppSettings.Clone());
+			form.Owner = this;
 			form.ShowDialog();
 
 			this.m_AppSettings = form.mSetting;
 			SaveSettingXml(setPath,ref this.m_AppSettings);
 
 			// *** フォームが必要なくなったところで、Disposeを呼び出す *** //
-			this.m_ReversiPlay.mSetting = this.m_AppSettings;
+			ReversiSetting newSetting = this.m_AppSettings;
 			this.appInit();
-			Task newTask = new Task(() => { System.Threading.Thread.Sleep(500); this.m_ReversiPlay.reset(); });
+			Task newTask = new Task(() => { System.Threading.Thread.Sleep(500); this.m_ReversiPlay.reset(newSetting); });
 			newTask.Start();
 		}
 

@@ -4,11 +4,27 @@
 ## Description
 リバーシのアルゴリズムをC#で実装したプロジェクトです。
 
+## Features
+- CPU との対戦と、二人での対戦ができます
+- CPU の強さは「弱い」「普通」「強い」の 3 段階です。先手と後手を選べます
+- 盤の大きさは 6x6 から 20x20 まで、2 マス刻みで選べます
+- コマ、盤、枠の色を変えられます
+- 置けるマスを示すアシストがあります
+- ゲームの速さと、終了時のアニメーションの有無を選べます
+
 ## Usage
 ### Download
-通常は [Releases](https://github.com/yuta-yoshinaga/reversiwpf/releases) から `ReversiWpf-Setup-x.y.z.exe` をダウンロードして実行してください。管理者権限は不要で、使っているユーザーだけにインストールされます。インストールせずに使う場合は zip をダウンロードして展開し、`ReversiWpf.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため「Windows によって PC が保護されました」と表示されたら、「詳細情報」→「実行」を選んでください。アンインストールは Windows の設定の「アプリ」から行えます。設定は `C:\ProgramData\Y.Y Magic\ReversiWpf` に残ります。
+Windows と .NET Framework 4.6.1 以降が必要です。[最新リリース](https://github.com/yuta-yoshinaga/reversiwpf/releases/latest) から、どちらかをダウンロードしてください。
 
-### Install
+- **インストーラー (通常はこちら)**: `ReversiWpf-Setup-x.y.z.exe` を実行します。管理者権限は不要で、使っているユーザーだけにインストールされます
+- **zip**: `ReversiWpf-x.y.z.zip` を展開し、`ReversiWpf.exe` を実行します
+
+署名がないため「Windows によって PC が保護されました」と表示されることがあります。その場合は「詳細情報」→「実行」を選んでください。`.sha256` ファイルで、ダウンロードしたファイルが壊れていないかを確かめられます。
+
+アンインストールは Windows の設定の「アプリ」から行えます。設定は `C:\ProgramData\Y.Y Magic\ReversiWpf` に残ります。
+
+## Development
+### Get the source
 ```sh
 git clone https://github.com/yuta-yoshinaga/reversiwpf.git
 cd reversiwpf
@@ -17,7 +33,7 @@ cd reversiwpf
 ### Test
 Docker または .NET SDK 10 が必要です。`bash scripts/lint.sh` でアプリと試験プロジェクトをビルドし、`bash scripts/test.sh` で Model の xUnit 試験を実行します。
 
-### Deploy
+### API Document
 [API Document](https://yuta-yoshinaga.github.io/reversiwpf/)
 
 ## Future Releases
