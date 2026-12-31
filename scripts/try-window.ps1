@@ -19,8 +19,8 @@ function Assert($condition, [string]$message) {
   if (-not $condition) { throw "try-window: FAILED: $message" }
   Write-Host "ok: $message"
 }
-function Wait-For([scriptblock]$find, [string]$what) {
-  $deadline = (Get-Date).AddSeconds(20)
+function Wait-For([scriptblock]$find, [string]$what, [int]$seconds = 20) {
+  $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
     $found = & $find
     if ($found) { return $found }
@@ -49,8 +49,11 @@ function Get-Images { $main.FindAll($tree::Descendants, (Condition $element::Con
 function Click-Square([int]$row, [int]$column, [int]$size) {
   # A click is ignored until the turn or the new game before it has ended.
   Start-Sleep -Milliseconds 500
-  $area = (Get-Images)[$row * $size + $column].Current.BoundingRectangle
   [void][TryWindow.Native]::SetForegroundWindow($process.MainWindowHandle)
+  Click-Mouse (Get-Images)[$row * $size + $column]
+}
+function Click-Mouse($target) {
+  $area = $target.Current.BoundingRectangle
   [void][TryWindow.Native]::SetCursorPos([int]($area.X + $area.Width / 2), [int]($area.Y + $area.Height / 2))
   Start-Sleep -Milliseconds 100
   [TryWindow.Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
@@ -99,6 +102,9 @@ function Wait-Title([string]$title) {
 }
 
 Get-ChildItem $data -Filter *.xml -ErrorAction SilentlyContinue | Remove-Item
+$updateOff = '<?xml version="1.0"?><ReversiUpdateState><mAuto>false</mAuto><mLastCheck>2027-01-01T00:00:00Z</mLastCheck></ReversiUpdateState>'
+$updatePath = Join-Path $data 'Update.xml'
+Set-Content -Path $updatePath -Encoding UTF8 $updateOff
 Start-App
 try {
   # The first start uses the strong CPU.
@@ -206,6 +212,51 @@ try {
   Send-Keys '{ESC}{RIGHT}{ENTER}'
   [void](Wait-For { (Get-Moves) -match '^1g5 2' } 'the move after the cursor was hidden')
   Assert $true 'the cursor comes back where it was'
+  $window = Open-Settings
+  $updateCheck = Find $window 'checkBoxUpdate'
+  Assert ($updateCheck.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState -eq 'Off') 'startup update check begins off'
+  $updateCheck.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+  Click $window 'buttonCancel'
+  Wait-Closed
+  Assert ((Get-Content $updatePath -Raw) -match '<mAuto>false</mAuto>') 'cancel leaves automatic update check off'
+  $window = Open-Settings
+  $updateCheck = Find $window 'checkBoxUpdate'
+  $updateCheck.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
+  Click $window 'buttonSave'
+  Wait-Closed
+  [void](Wait-For { (Get-Content $updatePath -Raw) -match '<mAuto>true</mAuto>' } 'the saved automatic update check')
+  Assert ((Get-Content $updatePath -Raw) -match '<mAuto>true</mAuto>') 'save enables automatic update check'
+
+  $window = Open-Settings
+  Save-Picture 'update'
+  Click $window 'buttonUpdate'
+  $dialogCondition = Condition $element::ClassNameProperty '#32770'
+  $dialog = Wait-For { $main.FindFirst($tree::Descendants, $dialogCondition) } 'the manual update dialog' 40
+  Assert ($dialog.Current.Name -eq '更新') 'manual update dialog is named 更新'
+  # The dialog can be found before its text is, so read it again until the text is there.
+  $dialogText = ''
+  for ($i = 0; $i -lt 50; $i++) {
+    $dialogText = ($dialog.FindAll($tree::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | '
+    if ($dialogText -match '新しい版|最新の版|確認できませんでした') { break }
+    Start-Sleep -Milliseconds 200
+  }
+  Save-Picture 'update-result'
+  Assert ($dialogText -match '新しい版|最新の版|確認できませんでした') "update dialog reports: $dialogText"
+  Write-Host "update result: $dialogText"
+  $noButton = $dialog.FindFirst($tree::Descendants, (Condition $element::AutomationIdProperty '7'))
+  if (-not $noButton) {
+    $buttonCondition = [Windows.Automation.AndCondition]::new((Condition $element::ControlTypeProperty ([Windows.Automation.ControlType]::Button)), (Condition $element::ClassNameProperty 'Button'))
+    $noButton = $dialog.FindFirst($tree::Descendants, $buttonCondition)
+  }
+  # The buttons of a message box do not support InvokePattern here, so use the mouse.
+  if ($noButton) { Click-Mouse $noButton } else { throw 'try-window: update dialog has no close button' }
+  [void](Wait-For { -not $main.FindFirst($tree::Descendants, $dialogCondition) } 'the manual update dialog to close')
+  Assert (-not $process.HasExited) 'the app keeps running after update check'
+  Click $window 'buttonCancel'
+  Wait-Closed
+
+  Set-Content -Path $updatePath -Encoding UTF8 $updateOff
+
   Stop-App
 } finally {
   if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }

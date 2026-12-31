@@ -40,6 +40,12 @@
         <GroupBox Header="縦横マス数" HorizontalAlignment="Left" Height="53" Margin="10,127,0,0" VerticalAlignment="Top" Width="307">
             <RadioButton x:Name="radioButtonMasuCntMenu1" Content="6" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" GroupName="radioButtonMasuCntMenu"/>
         </GroupBox>
+        <GroupBox Header="更新" HorizontalAlignment="Left" Height="53" Margin="328,127,0,0" VerticalAlignment="Top" Width="244">
+            <StackPanel Orientation="Horizontal" Margin="6,5,0,0">
+                <CheckBox x:Name="checkBoxUpdate" Content="起動時に確認" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button x:Name="buttonUpdate" Content="今すぐ確認" Width="80" Click="buttonUpdate_Click"/>
+            </StackPanel>
+        </GroupBox>
         <RadioButton x:Name="radioButtonMasuCntMenu2" Content="8" HorizontalAlignment="Left" Margin="61,154,0,0" VerticalAlignment="Top" GroupName="radioButtonMasuCntMenu"/>
         <RadioButton x:Name="radioButtonMasuCntMenu3" Content="10" HorizontalAlignment="Left" Margin="93,154,0,0" VerticalAlignment="Top" GroupName="radioButtonMasuCntMenu" RenderTransformOrigin="2.641,0.462"/>
         <RadioButton x:Name="radioButtonMasuCntMenu4" Content="12" HorizontalAlignment="Left" Margin="130,154,0,0" VerticalAlignment="Top" GroupName="radioButtonMasuCntMenu" RenderTransformOrigin="3.848,0.979"/>

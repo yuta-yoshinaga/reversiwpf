@@ -12,6 +12,8 @@ $root = Split-Path $PSScriptRoot -Parent
 $app = Join-Path $env:LOCALAPPDATA 'Programs\ReversiWpf'
 $exe = Join-Path $app 'ReversiWpf.exe'
 $settings = Join-Path $env:ProgramData 'Y.Y Magic\ReversiWpf\AppSetting.xml'
+$data = Split-Path $settings
+$save = Join-Path $data 'Save.xml'
 $shortcuts = @('Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'ReversiWpf.lnk' })
 $sources = @{
   'ReversiWpf.exe'        = Join-Path $root 'artifacts/app/ReversiWpf.exe'
@@ -33,6 +35,16 @@ function Run($file, $log, [switch]$MustFail) {
   $process = Start-Process (Resolve-Path $file) -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$LogDir\$log`""
   if (-not $process.WaitForExit(120000)) { $process.Kill(); throw "test-installer: FAILED: $log did not end in 2 minutes" }
   Assert (($process.ExitCode -ne 0) -eq [bool]$MustFail) "$log exit code is $($process.ExitCode)"
+}
+function Wait-Game($game) {
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline) {
+    $game.Refresh()
+    if ($game.HasExited) { throw 'test-installer: the old app ended before the update' }
+    if ($game.MainWindowTitle -match '^Reversi( - |$)') { return }
+    Start-Sleep -Milliseconds 500
+  }
+  throw 'test-installer: the old app did not open'
 }
 function AssertInstalled($expected) {
   $names = @(Get-ChildItem $app -Recurse -File -Force | Where-Object Name -NotLike 'unins*' | ForEach-Object Name | Sort-Object)
@@ -64,6 +76,37 @@ AssertInstalled $Version
 
 & (Join-Path $PSScriptRoot 'smoke-app.ps1') $exe
 Assert (Test-Path $settings) 'the app saved its settings'
+
+# An in-app update waits for the old process, then starts the newly installed app with its saved game.
+Run $Previous 'update-previous-install.log'
+AssertInstalled $PreviousVersion
+New-Item -ItemType Directory -Force $data | Out-Null
+Set-Content -Path $save -Encoding UTF8 '<?xml version="1.0"?><ReversiSave><mMode>0</mMode><mType>2</mType><mPlayer>1</mPlayer><mMasuCnt>8</mMasuCnt><mUndone>0</mUndone><mMoves>1f4 2d3</mMoves></ReversiSave>'
+$oldGame = Start-Process $exe -PassThru
+Wait-Game $oldGame
+$updateLog = Join-Path $LogDir 'update-while-open.log'
+$updateArgs = @('/SILENT', '/NORESTART', '/NORESTARTAPPLICATIONS', '/UPDATE=1', ('/LOG="' + $updateLog + '"'))
+$updater = Start-Process (Resolve-Path $Installer) -PassThru -ArgumentList $updateArgs
+Start-Sleep -Seconds 2
+$updater.Refresh()
+Assert (-not $updater.HasExited) 'the update installer waits while the old app is open'
+Assert ((Entries)[0].DisplayVersion -eq $PreviousVersion) 'the old version stays registered while the app is open'
+[void]$oldGame.CloseMainWindow()
+Assert ($oldGame.WaitForExit(10000)) 'the old app closes for the update'
+Assert ($updater.WaitForExit(120000) -and $updater.ExitCode -eq 0) 'the update installer exits successfully'
+AssertInstalled $Version
+$updatedGame = $null
+$launchDeadline = (Get-Date).AddSeconds(60)
+while ((Get-Date) -lt $launchDeadline -and -not $updatedGame) {
+  $updatedGame = Get-Process ReversiWpf -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -eq $exe } | Select-Object -First 1
+  if (-not $updatedGame) { Start-Sleep -Milliseconds 500 }
+}
+Assert ($updatedGame -and $updatedGame.MainWindowTitle -match '^Reversi') 'the updated app reopens automatically'
+Start-Sleep -Seconds 3
+Assert ((Get-Content $save -Raw) -match '1f4 2d3') 'the saved game continues after updating'
+[void]$updatedGame.CloseMainWindow()
+Assert ($updatedGame.WaitForExit(10000)) 'the updated app closes'
+Remove-Item $save -Force -ErrorAction SilentlyContinue
 
 $game = Start-Process $exe -PassThru
 foreach ($i in 1..60) {
