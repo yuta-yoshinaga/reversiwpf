@@ -47,6 +47,8 @@ function Wait-Closed { [void](Wait-For { -not $main.FindFirst($tree::Descendants
 function Get-Images { $main.FindAll($tree::Descendants, (Condition $element::ControlTypeProperty ([Windows.Automation.ControlType]::Image))) }
 # A square is a Canvas, which UI Automation cannot invoke, so use the mouse.
 function Click-Square([int]$row, [int]$column, [int]$size) {
+  # A click is ignored until the turn or the new game before it has ended.
+  Start-Sleep -Milliseconds 500
   $area = (Get-Images)[$row * $size + $column].Current.BoundingRectangle
   [void][TryWindow.Native]::SetForegroundWindow($process.MainWindowHandle)
   [void][TryWindow.Native]::SetCursorPos([int]($area.X + $area.Width / 2), [int]($area.Y + $area.Height / 2))
@@ -79,6 +81,8 @@ function Start-App {
     if ($process.HasExited) { throw 'try-window: the app ended' }
     if ($process.MainWindowHandle -ne 0) { $element::FromHandle($process.MainWindowHandle) }
   } 'the window'
+  # The list of moves is empty at first, too, so wait for the number of stones, which comes after the board.
+  [void](Wait-For { (Find $main 'label_sts2').Current.Name -match '^プレイヤー1 = \d' } 'the board')
 }
 function Stop-App {
   [void]$process.CloseMainWindow()
