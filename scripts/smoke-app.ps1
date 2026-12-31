@@ -1,5 +1,5 @@
 # Start the app, wait for its main window, and close it. A crash shows another title or none.
-param([Parameter(Mandatory)][string]$Exe, [string]$Title = 'Reversi', [int]$TimeoutSeconds = 30)
+param([Parameter(Mandatory)][string]$Exe, [string]$Title = 'Reversi', [int]$TimeoutSeconds = 30, [string]$Screenshot)
 $ErrorActionPreference = 'Stop'
 $stdout = [System.IO.Path]::GetTempFileName()
 $process = $null
@@ -17,6 +17,32 @@ try {
   if ($process.HasExited) { throw "smoke-app: the process ended after its window opened (exit $($process.ExitCode))" }
   if ($process.MainWindowTitle -ne $Title) { throw "smoke-app: the window title is '$($process.MainWindowTitle)', not '$Title'" }
   if (-not $process.Responding) { throw 'smoke-app: the window does not respond' }
+  Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+  if (-not ('Smoke.Native' -as [type])) {
+    Add-Type -Namespace Smoke -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, int[] rect);
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
+'@
+  }
+  $rect = [int[]]::new(4)
+  if (-not [Smoke.Native]::GetWindowRect($process.MainWindowHandle, $rect)) { throw 'smoke-app: cannot read the window size' }
+  if ($Screenshot) {
+    # PrintWindow also draws the part of the window that does not fit on the screen.
+    New-Item (Split-Path $Screenshot) -ItemType Directory -Force | Out-Null
+    $bitmap = [System.Drawing.Bitmap]::new($rect[2] - $rect[0], $rect[3] - $rect[1])
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $dc = $graphics.GetHdc()
+    $drawn = [Smoke.Native]::PrintWindow($process.MainWindowHandle, $dc, 2)
+    $graphics.ReleaseHdc($dc)
+    if (-not $drawn) { throw 'smoke-app: cannot draw the window' }
+    $bitmap.Save((Join-Path (Resolve-Path (Split-Path $Screenshot)) (Split-Path $Screenshot -Leaf)))
+    $graphics.Dispose()
+    $bitmap.Dispose()
+  }
+  # The buttons are at the bottom of the window, so a window that is too tall hides them.
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  Write-Output "smoke-app: window top $($rect[1]) bottom $($rect[3]), work area top $($area.Top) bottom $($area.Bottom)"
+  if ($rect[1] -lt $area.Top -or $rect[3] -gt $area.Bottom) { throw 'smoke-app: the window does not fit on the screen' }
   [void]$process.CloseMainWindow()
   if (-not $process.WaitForExit(10000)) { throw 'smoke-app: the window did not close' }
   Get-Content $stdout | ForEach-Object { "app: $_" }

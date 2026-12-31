@@ -27,7 +27,7 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 ## Architecture
 
 - `ReversiWpf/Model/` contains UI-independent game logic. `MyReversi` manages the board and rules, `ReversiPlay` manages turns and CPU play, and `ReversiSetting`, `ReversiConst`, `HslColor`, and related classes hold settings and game data.
-- `MainWindow` and `SettingWindow` provide the WPF UI. `ReversiPlay` reports UI updates through its callback delegates.
+- `MainWindow` and `SettingWindow` provide the WPF UI. `ReversiPlay` reports UI updates through its callback delegates. A turn holds a lock while it calls them, and `reset()` waits for that lock, so never call `reset()` on the UI thread.
 - The distributable app is built from the old-style `ReversiWpf/ReversiWpf.csproj` with Windows MSBuild. `tools/WpfBuildCheck/WpfBuildCheck.csproj` compiles the same source for `net461` as a verification check; its output is not distributed. Register every new `.cs` and `.xaml` file in the old-style project file; `.claude/hooks/project-files.test.sh` checks registrations.
 - Do not build `ReversiWpf.sln` with `dotnet`; it contains the old-style WPF project. The xUnit test project is `ReversiWpf.Tests/` and is intentionally separate from the solution.
 - Files listed in `.claude/hooks/shared-hooks.manifest` are shared copies from go_trumpcards at the revision in `scripts/shared-hooks.conf`. Update their source there first, then use `bash scripts/shared-hooks.sh sync <commit>` with a commit from its `develop`; CI checks for differences. `csharp-build-guard.sh` is specific to this repository.
@@ -46,7 +46,7 @@ Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They 
 
 ## CI
 
-- `ci.yml` has four jobs: Hook Tests, Lint, Tests, and Windows App. Windows App uses `.github/actions/windows-app`, shared with releases, to build the app and installer and test installation, update, launch, and uninstall. `scripts/test-installer.ps1` changes the current user's Windows installation and is for CI only. Do not change the `AppId` or names in `installer/reversiwpf.iss`; they identify existing installs. A release version is embedded in the executable file version and installer. The `app` and `installer` artifacts are retained for 14 days. `scripts/lint.sh` compiles the same sources on Linux as a stand-in. If a job name changes, update the required job names in `.claude/skills/land-pr/scripts/merge-gate.sh` too.
+- `ci.yml` has four jobs: Hook Tests, Lint, Tests, and Windows App. Windows App uses `.github/actions/windows-app`, shared with releases, to build the app and installer and test installation, update, launch, and uninstall. `scripts/test-installer.ps1` changes the current user's Windows installation and is for CI only. Do not change the `AppId` or names in `installer/reversiwpf.iss`; they identify existing installs. A release version is embedded in the executable file version and installer. The start test also fails when the window does not fit on the screen. The `app`, `installer`, and `screen` (a picture of the window) artifacts are retained for 14 days. `scripts/lint.sh` compiles the same sources on Linux as a stand-in. If a job name changes, update the required job names in `.claude/skills/land-pr/scripts/merge-gate.sh` too.
 - The default `GITHUB_TOKEN` permission is read-only. A workflow that writes must declare its own `permissions`.
 
 ## Git workflow
