@@ -30,16 +30,32 @@ app; refused 'an empty version' ''
 app; refused 'a path as the version' ../1.2.3
 app; refused 'a version with a prefix' v1.2.3
 
-# The release must package before it creates the tag: a rerun after the tag exists makes no release.
-python3 -I - "$ROOT/.github/workflows/release-tag.yml" <<'P' || fail 'release-tag.yml'
-import re, sys
-s = open(sys.argv[1]).read()
-order = [s.index(x) for x in ('build-app.ps1', 'smoke-app.ps1', 'upload-artifact@', 'download-artifact@', 'github-tag-action@', 'package-app.sh', 'release-action@')]
-assert order == sorted(order), order
-assert re.search(r'dry_run: true', s), 'the tag action must only compute the version'
-assert re.search(r'artifactErrorsFailBuild: true', s)
-assert re.search(r'commit: \$\{\{ github\.sha \}\}', s)
-assert s.count('contents: write') == 1
-assert re.search(r'needs: build', s)
+# The release must build, test and package before it creates the tag: a rerun after the tag exists makes no release.
+python3 -I - "$ROOT" <<'P' || fail 'workflows'
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+release = (root/'.github/workflows/release-tag.yml').read_text()
+ci = (root/'.github/workflows/ci.yml').read_text()
+action = (root/'.github/actions/windows-app/action.yml').read_text()
+def in_order(text, names):
+    order = [text.index(x) for x in names]
+    assert order == sorted(order), names
+in_order(release, ('github-tag-action@', './.github/actions/windows-app', 'download-artifact@', 'package-app.sh', 'release-action@'))
+in_order(action, ('build-app.ps1', 'smoke-app.ps1', 'build-installer.ps1', 'test-installer.ps1', 'name: installer'))
+assert './.github/actions/windows-app' in ci, 'pull requests must build and test the installer too'
+assert 'continue-on-error' not in action + release
+assert re.search(r'dry_run: true', release), 'the tag action must only compute the version'
+assert re.search(r'artifactErrorsFailBuild: true', release)
+assert re.search(r'immutableCreate: true', release), 'a release must not be public before its files are attached'
+assert re.search(r'commit: \$\{\{ github\.sha \}\}', release)
+assert release.count('contents: write') == 1
+assert re.search(r'needs: version\n', release) and re.search(r'needs: \[version, build\]', release)
 P
+
+# Installed copies are found by these values, so they must never change.
+iss="$ROOT/installer/reversiwpf.iss"
+for line in 'AppId={{A0F5E99B-E37E-40BE-9D77-1D897347D430}' 'AppName=ReversiWpf' 'DefaultDirName={autopf}\ReversiWpf' 'PrivilegesRequired=lowest'; do
+  grep -Fxq "$line" "$iss" || fail "installer: $line"
+done
+if LC_ALL=C grep -nP '[^\x00-\x7F]' "$iss"; then fail 'installer: Inno Setup reads other characters in the code page of the machine'; fi
 echo 'ok package-app'
