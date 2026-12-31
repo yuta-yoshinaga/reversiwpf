@@ -17,24 +17,27 @@ try:
     xml = ET.parse(project).getroot()
 except (OSError, ET.ParseError) as exc:
     raise SystemExit(f"FAIL: cannot read project: {exc}")
+# The item type decides what the build does with a file, so a wrong type is an error too.
+suffixes = {"Compile": ".cs", "Page": ".xaml", "ApplicationDefinition": ".xaml", "EmbeddedResource": ".resx"}
 registered = set()
 for node in xml.iter():
-    if node.tag.rsplit("}", 1)[-1] not in {"Compile", "Page", "ApplicationDefinition"}:
+    tag = node.tag.rsplit("}", 1)[-1]
+    if tag not in suffixes:
         continue
     include = node.attrib.get("Include", "").replace("/", "\\")
     if include:
-        registered.add(include)
+        registered.add((suffixes[tag], include))
 result = subprocess.run(
     ["git", "-C", str(root), "ls-files", "-co", "--exclude-standard", "--", "ReversiWpf"],
     check=True, capture_output=True, text=True,
 )
-actual = {
-    line.removeprefix("ReversiWpf/").replace("/", "\\")
-    for line in result.stdout.splitlines()
-    if pathlib.PurePosixPath(line).suffix.lower() in {".cs", ".xaml"}
-}
-missing = sorted(actual - registered)
-extra = sorted(registered - actual)
+actual = set()
+for line in result.stdout.splitlines():
+    suffix = pathlib.PurePosixPath(line).suffix.lower()
+    if suffix in suffixes.values():
+        actual.add((suffix, line.removeprefix("ReversiWpf/").replace("/", "\\")))
+missing = sorted(path for _, path in actual - registered)
+extra = sorted(path for _, path in registered - actual)
 if missing or extra:
     if missing:
         print("FAIL: project files missing from csproj: " + ", ".join(missing))
@@ -48,11 +51,13 @@ check_project_files "$ROOT"
 mkdir -p "$TMP/ReversiWpf/Model"
 git -C "$TMP" init -q
 cat >"$TMP/ReversiWpf/ReversiWpf.csproj" <<'XML'
-<Project><ItemGroup><Compile Include="Model\A.cs" /><Page Include="Main.xaml" /><ApplicationDefinition Include="App.xaml" /></ItemGroup></Project>
+<Project><ItemGroup><Compile Include="Model\A.cs" /><Page Include="Main.xaml" /><ApplicationDefinition Include="App.xaml" /><EmbeddedResource Include="Text.resx" /></ItemGroup></Project>
 XML
 printf 'class A {}\n' >"$TMP/ReversiWpf/Model/A.cs"
 printf '<Window />\n' >"$TMP/ReversiWpf/Main.xaml"
 printf '<Application />\n' >"$TMP/ReversiWpf/App.xaml"
+printf '<root />\n' >"$TMP/ReversiWpf/Text.resx"
+cp "$TMP/ReversiWpf/ReversiWpf.csproj" "$TMP/baseline.csproj"
 git -C "$TMP" add .
 check_project_files "$TMP" || { echo 'FAIL: a matching project was refused'; exit 1; }
 
@@ -63,6 +68,13 @@ expect_refused() {
 printf 'class B {}\n' >"$TMP/ReversiWpf/Model/B.cs"
 expect_refused 'FAIL: project files missing from csproj: Model\B.cs'
 rm "$TMP/ReversiWpf/Model/B.cs"
+printf '<root />\n' >"$TMP/ReversiWpf/Model/B.resx"
+expect_refused 'FAIL: project files missing from csproj: Model\B.resx'
+rm "$TMP/ReversiWpf/Model/B.resx"
+sed -i 's#<EmbeddedResource Include="Text.resx" />#<Compile Include="Text.resx" />#' "$TMP/ReversiWpf/ReversiWpf.csproj"
+expect_refused 'FAIL: project files missing from csproj: Text.resx'
+expect_refused 'FAIL: csproj entries without project files: Text.resx'
+cp "$TMP/baseline.csproj" "$TMP/ReversiWpf/ReversiWpf.csproj"
 sed -i 's#</ItemGroup>#<Compile Include="Ghost.cs" /></ItemGroup>#' "$TMP/ReversiWpf/ReversiWpf.csproj"
 expect_refused 'FAIL: csproj entries without project files: Ghost.cs'
 echo 'project files: ok'
