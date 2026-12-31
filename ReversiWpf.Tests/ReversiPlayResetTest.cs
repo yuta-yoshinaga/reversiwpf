@@ -191,7 +191,7 @@ namespace ReversiWpf.Tests
 			var turn = new Turn(0, 0);
 			var setting = turn.Play.mSetting.Clone();
 			setting.mMasuCnt = 6;
-			turn.Play.curStsMsg = text => turn.Request(() => turn.Play.reset(setting));
+			turn.Play.curStsMsg = text => turn.Request(() => { turn.Play.mNextSetting = setting; turn.Play.applyNextSetting(); });
 			turn.Rows(0, 2);
 
 			turn.Play.reversiPlay(0, 2);

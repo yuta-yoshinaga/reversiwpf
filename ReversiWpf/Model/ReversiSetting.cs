@@ -33,6 +33,7 @@ namespace ReversiWpf
 		#region メンバ変数
 		private int _mMode = ReversiConst.DEF_MODE_ONE;								//!< 現在のモード
 		private int _mType = ReversiConst.DEF_TYPE_HARD;							//!< 現在のタイプ
+		private int _mTheme = 0;									//!< テーマ
 		private int _mPlayer = ReversiConst.REVERSI_STS_BLACK;						//!< プレイヤーの色
 		private int _mAssist = ReversiConst.DEF_ASSIST_ON;							//!< アシスト
 		private int _mGameSpd = ReversiConst.DEF_GAME_SPD_MID;						//!< ゲームスピード
@@ -59,6 +60,13 @@ namespace ReversiWpf
 		{
 			get { return _mType; }
 			set { _mType = value; }
+		}
+		/// @brief 画面テーマ
+		/// @fn int mTheme
+		public int mTheme
+		{
+			get { return _mTheme; }
+			set { _mTheme = value; }
 		}
 		public int mPlayer
 		{
@@ -181,6 +189,7 @@ namespace ReversiWpf
 		{
 			mMode = ReversiConst.DEF_MODE_ONE;								// 現在のモード
 			mType = ReversiConst.DEF_TYPE_HARD;								// 現在のタイプ
+			mTheme = 0;									// テーマ
 			mPlayer = ReversiConst.REVERSI_STS_BLACK;						// プレイヤーの色
 			mAssist = ReversiConst.DEF_ASSIST_ON;							// アシスト
 			mGameSpd = ReversiConst.DEF_GAME_SPD_MID;						// ゲームスピード
