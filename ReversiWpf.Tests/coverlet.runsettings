@@ -1,0 +1,14 @@
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <!-- The linked model compiles into the test assembly, so include that assembly for coverage. -->
+          <IncludeTestAssembly>true</IncludeTestAssembly>
+          <ExcludeByFile>**/ReversiWpf.Tests/**</ExcludeByFile>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>
