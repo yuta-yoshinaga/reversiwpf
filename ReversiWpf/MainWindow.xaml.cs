@@ -19,6 +19,9 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Diagnostics;
+using System.Net;
+using System.Reflection;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -65,6 +68,7 @@ namespace ReversiWpf
 		private int lastMoveX = -1;											//!< 最後に置いた石のX座標
 		private ReversiRecord m_Record = new ReversiRecord();				//!< 戦績
 		private ReversiCursor keyboardCursor = new ReversiCursor();		//!< キーボードカーソル
+		private ReversiUpdater m_Updater;									//!< 更新確認
 
 		[System.Runtime.InteropServices.DllImport("gdi32.dll")]
 		public static extern bool DeleteObject(IntPtr hObject);				//!< gdi32.dllのDeleteObjectメソッドの使用を宣言する。
@@ -111,12 +115,103 @@ namespace ReversiWpf
 				this.appInit();
 				Task newTask = new Task(() => { if (!this.m_ReversiPlay.restore(save)) this.m_ReversiPlay.reset(); });
 				newTask.Start();
+				this.m_Updater = this.createUpdater();
+				Task updateTask = new Task(() => this.m_Updater.startup());
+				updateTask.Start();
 			}
 			catch (Exception ex)
 			{
 				System.Console.WriteLine("MainWindow(1) : " + ex.Message);
 				System.Console.WriteLine("MainWindow(1) : " + ex.StackTrace);
 			}
+		}
+
+		/// @brief MainWindow用の更新処理を作成します。
+		/// @fn ReversiUpdater createUpdater()
+		private ReversiUpdater createUpdater()
+		{
+			var exePath = Assembly.GetExecutingAssembly().Location;
+			var version = FileVersionInfo.GetVersionInfo(exePath);
+			var updater = new ReversiUpdater();
+			updater.mVersion = version.FileMajorPart + "." + version.FileMinorPart + "." + version.FileBuildPart;
+			updater.mInstalled = File.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(exePath), "unins000.exe"));
+			updater.mFolder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ReversiWpf-update");
+			updater.fetch = this.fetchUpdate;
+			updater.download = this.downloadUpdate;
+			updater.start = (path, args) => Process.Start(new ProcessStartInfo(path, args) { UseShellExecute = false });
+			updater.ask = this.askUpdate;
+			updater.tell = this.tellUpdate;
+			updater.openPage = url => Process.Start(url);
+			updater.quit = () => Dispatcher.Invoke(() => Application.Current.Shutdown());
+			updater.load = () => this.LoadXmlFile<ReversiUpdateState>(this.GetDataPath("Update.xml"));
+			updater.save = value => this.SaveXmlFile(this.GetDataPath("Update.xml"), value);
+			updater.now = () => DateTime.UtcNow;
+			return updater;
+		}
+
+		/// @brief リリース情報を取得します。
+		/// @fn string fetchUpdate(string url)
+		private string fetchUpdate(string url)
+		{
+			ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+			var request = (HttpWebRequest)WebRequest.Create(url);
+			request.UserAgent = "ReversiWpf";
+			request.Accept = "application/vnd.github+json";
+			request.Timeout = 15000;
+			request.ReadWriteTimeout = 15000;
+			using (var response = (HttpWebResponse)request.GetResponse())
+			using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
+			{
+				return reader.ReadToEnd();
+			}
+		}
+
+		/// @brief 更新ファイルを保存します。
+		/// @fn void downloadUpdate(string url, string path)
+		private void downloadUpdate(string url, string path)
+		{
+			var request = (HttpWebRequest)WebRequest.Create(url);
+			request.UserAgent = "ReversiWpf";
+			request.Timeout = 30000;
+			request.ReadWriteTimeout = 30000;
+			using (var response = (HttpWebResponse)request.GetResponse())
+			using (var input = response.GetResponseStream())
+			using (var output = File.Create(path))
+			{
+				input.CopyTo(output);
+			}
+		}
+
+		/// @brief 更新の確認ダイアログを表示します。
+		/// @fn bool askUpdate(string message)
+		private bool askUpdate(string message)
+		{
+			bool result = false;
+			Dispatcher.Invoke(() =>
+			{
+				var owner = this.findVisibleSettingWindow() as Window ?? this;
+				result = MessageBox.Show(owner, message, "更新", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No) == MessageBoxResult.Yes;
+			});
+			return result;
+		}
+
+		/// @brief 更新の結果を表示します。
+		/// @fn void tellUpdate(string message)
+		private void tellUpdate(string message)
+		{
+			Dispatcher.Invoke(() => MessageBox.Show(this.findVisibleSettingWindow() as Window ?? this, message, "更新", MessageBoxButton.OK, MessageBoxImage.Information));
+		}
+
+		/// @brief 表示中の設定ウィンドウを探します。
+		/// @fn SettingWindow findVisibleSettingWindow()
+		private SettingWindow findVisibleSettingWindow()
+		{
+			foreach (Window window in OwnedWindows)
+			{
+				var setting = window as SettingWindow;
+				if (setting != null && setting.IsVisible) return setting;
+			}
+			return null;
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -839,7 +934,7 @@ namespace ReversiWpf
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiWpf");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiWpf\\" + "AppSetting.xml";
 
-			SettingWindow form = new SettingWindow(this.m_AppSettings.Clone());
+			SettingWindow form = new SettingWindow(this.m_AppSettings.Clone(), this.m_Updater);
 			form.Owner = this;
 			if (form.ShowDialog() != true) return;
 

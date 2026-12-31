@@ -1,6 +1,14 @@
 # Start the app, wait for its main window, and close it. A crash shows another title or none.
 param([Parameter(Mandatory)][string]$Exe, [string]$Title = 'Reversi', [int]$TimeoutSeconds = 30, [string]$Screenshot)
 $ErrorActionPreference = 'Stop'
+if ($env:CI) {
+  $data = Join-Path $env:ProgramData 'Y.Y Magic\ReversiWpf'
+  $update = Join-Path $data 'Update.xml'
+  if (-not (Test-Path $update)) {
+    New-Item -ItemType Directory -Force $data | Out-Null
+    Set-Content -Path $update -Encoding UTF8 '<?xml version="1.0"?><ReversiUpdateState><mAuto>false</mAuto><mLastCheck>2027-01-01T00:00:00Z</mLastCheck></ReversiUpdateState>'
+  }
+}
 # The record of the games may follow the name.
 $pattern = "^$([regex]::Escape($Title))( - |$)"
 $stdout = [System.IO.Path]::GetTempFileName()
