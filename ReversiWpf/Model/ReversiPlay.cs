@@ -35,6 +35,12 @@ namespace ReversiWpf
 		public delegate void DrawSingle(int y, int x, int sts, int bk, string text);
 		public delegate void CurColMsg(string text);
 		public delegate void CurStsMsg(string text);
+		/// @brief 最後の着手位置通知
+		/// @fn LastMove(int y, int x)
+		public delegate void LastMove(int y, int x);
+		/// @brief 棋譜通知
+		/// @fn Moves(string text, bool canUndo)
+		public delegate void Moves(string text, bool canUndo);
 		#endregion
 
 		#region メンバ変数
@@ -54,6 +60,9 @@ namespace ReversiWpf
 		private CurColMsg _curColMsg = null;					//!< 現在の色メッセージコールバック
 		private CurStsMsg _curStsMsg = null;					//!< 現在のステータスメッセージコールバック
 		private System.Random r = new System.Random();			//!< 乱数
+		private int _mUndone = 0;								//!< 待った使用フラグ
+		private LastMove _lastMove = null;							//!< 最後の着手通知コールバック
+		private Moves _moves = null;								//!< 手順通知コールバック
 		#endregion
 
 		#region プロパティ
@@ -126,6 +135,15 @@ namespace ReversiWpf
 			get { return _curStsMsg; }
 			set { _curStsMsg = value; }
 		}
+		/// @brief 待った使用フラグ
+		/// @fn int mUndone
+		public int mUndone { get { return _mUndone; } set { _mUndone = value; } }
+		/// @brief 最後の着手通知
+		/// @fn LastMove lastMove
+		public LastMove lastMove { get { return _lastMove; } set { _lastMove = value; } }
+		/// @brief 棋譜通知
+		/// @fn Moves moves
+		public Moves moves { get { return _moves; } set { _moves = value; } }
 		#endregion
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -177,6 +195,7 @@ namespace ReversiWpf
 			try {
 				this.mPlayLock = 1;
 				this.reversiPlayMain(y, x);
+				if (this.mResetPending == 0) this.sendMoves();
 			} finally {
 				this.mPlayLock = 0;
 				Monitor.Exit(this._playLock);
@@ -206,6 +225,8 @@ namespace ReversiWpf
 						this.execMessage(ReversiConst.LC_MSG_ERASE_INFO_ALL, null);
 					}
 					this.sendDrawMsg(y, x);												// 描画
+					this.sendLastMove();
+					if (this.mSetting.mMode == ReversiConst.DEF_MODE_ONE) this.sendMoves();
 					this.drawUpdate(ReversiConst.DEF_ASSIST_OFF);						// その他コマ描画
 					if (this.mResetPending != 0) return;
 					if (this.mReversi.getGameEndSts() == 0) {
@@ -317,6 +338,7 @@ namespace ReversiWpf
 		{
 			if (this.mGameEndSts == 0) {
 				this.mGameEndSts = 1;
+				this.sendLastMove();
 				var waitTime = this.gameEndAnimExec();					// 終了アニメ実行
 				if (this.mResetPending != 0) return;
 				this.mPlayLock = 1;		
@@ -617,6 +639,7 @@ namespace ReversiWpf
 						if (this.mReversi.setMasuSts(color, setY, setX) == 0) {
 							if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
 							this.sendDrawMsg(setY, setX);							// 描画
+							this.sendLastMove();
 							update = 1;
 						}
 					}
@@ -690,10 +713,104 @@ namespace ReversiWpf
 				// *** メッセージ送信 *** //
 				this.execMessage(ReversiConst.LC_MSG_ERASE_INFO_ALL, null);
 			}
+			this.sendLastMove();
 			// *** メッセージ送信 *** //
 			this.execMessage(ReversiConst.LC_MSG_CUR_COL, null);
 			// *** メッセージ送信 *** //
 			this.execMessage(ReversiConst.LC_MSG_CUR_STS, null);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			棋譜文字列を取得
+		///	@fn				string movesText()
+		///	@return			棋譜文字列
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public string movesText()
+		{
+			var text = new StringBuilder();
+			for (int i = 0; i < this.mReversi.getHistoryCnt(); i++) {
+				ReversiHistory history = this.mReversi.getHistory(i);
+				if (i != 0) text.Append(' ');
+				text.Append(history.color).Append((char)('a' + history.point.x)).Append(history.point.y + 1);
+			}
+			return text.ToString();
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			待ったのあとに残す手数を取得
+		///	@fn				int movesToKeep()
+		///	@return			残す手数。待ったできない場合は -1
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public int movesToKeep()
+		{
+			if (this.mGameEndSts != 0) return -1;
+			int count = this.mReversi.getHistoryCnt();
+			if (count == 0) return -1;
+			if (this.mSetting.mMode == ReversiConst.DEF_MODE_TWO) return count - 1;
+			for (int i = count - 1; i >= 0; i--) if (this.mReversi.getHistory(i).color == this.mSetting.mPlayer) return i;
+			return -1;
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			直前の着手を取り消す
+		///	@fn				void undo()
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public void undo()
+		{
+			if (this.mPlayLock == 1 || !Monitor.TryEnter(this._playLock, 0)) return;
+			try {
+				int keep = this.movesToKeep();
+				if (keep < 0) return;
+				var history = new List<Tuple<int, int, int>>();
+				for (int i = 0; i < keep; i++) {
+					ReversiHistory item = this.mReversi.getHistory(i);
+					history.Add(Tuple.Create(item.color, item.point.y, item.point.x));
+				}
+				int takenBackColor = this.mReversi.getHistory(keep).color;
+				this.mReversi.reset();
+				foreach (var move in history) this.mReversi.setMasuSts(move.Item1, move.Item2, move.Item3);
+				this.mPassEnaB = 0;
+				this.mPassEnaW = 0;
+				this.mCurColor = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE ? this.mSetting.mPlayer : takenBackColor;
+				this.mUndone = 1;
+				this.drawUpdateForcibly(this.mSetting.mAssist);
+				this.sendMoves();
+			} finally {
+				this.mPlayLock = 0;
+				Monitor.Exit(this._playLock);
+			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			棋譜を通知
+		///	@fn				void sendMoves()
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public void sendMoves()
+		{
+			if (this._moves != null) this._moves(this.movesText(), this.movesToKeep() >= 0);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief			最後の着手位置を通知
+		///	@fn				void sendLastMove()
+		///	@return			ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public void sendLastMove()
+		{
+			if (this._lastMove == null) return;
+			int count = this.mReversi.getHistoryCnt();
+			if (count == 0 || (this.mGameEndSts != 0 && this.mSetting.mEndAnim == ReversiConst.DEF_END_ANIM_ON)) this._lastMove(-1, -1);
+			else {
+				ReversiPoint point = this.mReversi.getHistory(count - 1).point;
+				this._lastMove(point.y, point.x);
+			}
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -747,6 +864,7 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		private void resetMain()
 		{
+			this.mUndone = 0;
 			this.mPassEnaB = 0;
 			this.mPassEnaW = 0;
 			if (this.mSetting.mGameSpd == ReversiConst.DEF_GAME_SPD_FAST) {
@@ -781,6 +899,7 @@ namespace ReversiWpf
 			this.mGameEndSts = 0;
 
 			this.drawUpdateForcibly(this.mSetting.mAssist);
+			this.sendMoves();
 
 			// *** 終了通知 *** //
 			// *** メッセージ送信 *** //

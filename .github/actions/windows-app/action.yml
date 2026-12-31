@@ -14,6 +14,9 @@ runs:
     - name: Start the app
       shell: pwsh
       run: ./scripts/smoke-app.ps1 artifacts/app/ReversiWpf.exe -Screenshot artifacts/screen/main.png
+    - name: Use the windows
+      shell: pwsh
+      run: ./scripts/try-window.ps1 artifacts/app/ReversiWpf.exe -OutDir artifacts/screen
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: always()
       with:
@@ -21,9 +24,6 @@ runs:
         path: artifacts/screen
         if-no-files-found: ignore
         retention-days: 14
-    - name: Use the windows
-      shell: pwsh
-      run: ./scripts/try-window.ps1 artifacts/app/ReversiWpf.exe
     - name: Check that the start test can fail
       shell: pwsh
       run: |

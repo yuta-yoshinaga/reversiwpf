@@ -30,6 +30,7 @@
             <RowDefinition Height="2*"/>
             <RowDefinition Height="1*"/>
             <RowDefinition Height="1*"/>
+            <RowDefinition Height="1*"/>
             <RowDefinition Height="2*"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
@@ -476,7 +477,16 @@
 
         <Label x:Name="label_sts1" Content="Label" Margin="0" Grid.Row="20" Grid.ColumnSpan="20"/>
         <Label x:Name="label_sts2" Content="Label" Margin="0" Grid.Row="21" Grid.ColumnSpan="20"/>
-        <Button x:Name="btn_reset" Grid.ColumnSpan="1" Content="RESET" Margin="0" Grid.Row="22" Click="btn_reset_Click"/>
-        <Button x:Name="btn_setting" Grid.ColumnSpan="1" Content="SETTING" Margin="0" Grid.Row="22" Grid.Column="1" Click="btn_setting_Click"/>
+        <TextBox x:Name="textBoxMoves" IsReadOnly="True" IsTabStop="False" TextWrapping="NoWrap" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Hidden" Grid.Row="22" Grid.ColumnSpan="20"/>
+        <Grid Grid.Row="23" Grid.ColumnSpan="20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name="btn_reset" Content="RESET" Margin="0" Grid.Column="0" Click="btn_reset_Click"/>
+            <Button x:Name="btn_undo" Content="UNDO" IsEnabled="False" Margin="0" Grid.Column="1" Click="btn_undo_Click"/>
+            <Button x:Name="btn_setting" Content="SETTING" Margin="0" Grid.Column="2" Click="btn_setting_Click"/>
+        </Grid>
     </Grid>
 </Window>
