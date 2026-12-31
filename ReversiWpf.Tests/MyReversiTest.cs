@@ -218,5 +218,69 @@ namespace ReversiWpf.Tests
 			Assert.Equal(1, board.getBetCnt(Black));
 			Assert.Equal(0, board.getBetCnt(White));
 		}
+
+		[Theory]
+		[InlineData(20, 0)]
+		[InlineData(0, 20)]
+		[InlineData(-1, 0)]
+		[InlineData(0, -1)]
+		public void SquaresJustOutsideTheLargestBoardAreRefused(int y, int x)
+		{
+			var board = new MyReversi(20, 20);
+
+			Assert.Equal(-1, board.getMasuSts(y, x));
+			Assert.Equal(-1, board.getMasuStsOld(y, x));
+			Assert.Equal(0, board.getMasuStsEna(Black, y, x));
+			Assert.Equal(-1, board.getMasuStsCnt(Black, y, x));
+			Assert.Equal(0, board.getPassEna(Black, y, x));
+			Assert.Null(board.getPointAnz(Black, y, x));
+			Assert.Equal(-1, board.setMasuSts(Black, y, x));
+		}
+
+		[Fact]
+		public void LastSquareIsOnTheBoard()
+		{
+			var board = new MyReversi(20, 20);
+			board.setMasuStsForcibly(White, 19, 19);
+
+			Assert.Equal(White, board.getMasuSts(19, 19));
+			Assert.Equal(None, board.getMasuStsOld(19, 19));
+			Assert.Equal(0, board.getMasuStsCnt(Black, 19, 19));
+			Assert.NotNull(board.getPointAnz(Black, 19, 19));
+		}
+
+		[Fact]
+		public void MoveAndHistoryListsEndAtTheNumberOfSquares()
+		{
+			var board = new MyReversi(20, 20);
+
+			Assert.NotNull(board.getPoint(Black, 399));
+			Assert.Null(board.getPoint(Black, 400));
+			Assert.NotNull(board.getHistory(399));
+			Assert.Null(board.getHistory(400));
+		}
+
+		[Fact]
+		public void MoveLeftFromALargerBoardIsRefused()
+		{
+			var board = new MyReversi(10, 20);
+			Assert.NotEqual(0, board.getMasuStsEna(Black, 6, 4));
+
+			board.setMasuCnt(6);
+
+			Assert.Equal(-1, board.setMasuSts(Black, 6, 4));
+			Assert.Equal(0, board.getHistoryCnt());
+		}
+
+		[Fact]
+		public void LargestBoardSizeCanBeSelected()
+		{
+			var board = new MyReversi(8, 20);
+
+			Assert.Equal(0, board.setMasuCnt(20));
+			Assert.Equal(20, board.mMasuCnt);
+			Assert.Equal(-1, board.setMasuCnt(21));
+			Assert.Equal(20, board.mMasuCnt);
+		}
 	}
 }
