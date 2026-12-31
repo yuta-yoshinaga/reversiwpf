@@ -32,7 +32,6 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 - Do not build `ReversiWpf.sln` with `dotnet`; it includes `Setup.vdproj`. The xUnit test project is `ReversiWpf.Tests/` and is intentionally separate from the solution.
 - Files listed in `.claude/hooks/shared-hooks.manifest` are shared copies from go_trumpcards at the revision in `scripts/shared-hooks.conf`. Update their source there first, then use `bash scripts/shared-hooks.sh sync <commit>` with a commit from its `develop`; CI checks for differences. `csharp-build-guard.sh` is specific to this repository.
 - `docs/` contains generated Doxygen output; do not edit it by hand. GitHub Pages publishes `/docs` from `master`.
-- `.github/workflows/deploy.yml` is for releases when a PR to `master` is closed. It uses old actions and `::set-output`, and version detection checks the nonexistent `ReversiForm/` path; review it before a release.
 
 ## Testing
 
@@ -46,6 +45,7 @@ Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They 
 
 - `develop` is the default branch and the target for pull requests.
 - Pushes and pull request merges require an explicit instruction from the user in that session.
+- A push to `master` creates a version tag without a `v` prefix and a GitHub Release (`.github/workflows/release-tag.yml`). Confirm a merge into `master` separately with the user. No pull request check tries this workflow.
 - Commit hooks run `scripts/lint.sh` when C#, XAML, or project files change.
 
 ## Commit message format

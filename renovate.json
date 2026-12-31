@@ -17,7 +17,7 @@
     },
     {
       "description": "This workflow runs only on a production release, so no PR check tries it",
-      "matchFileNames": [".github/workflows/deploy.yml"],
+      "matchFileNames": [".github/workflows/release-tag.yml"],
       "groupName": "release actions",
       "groupSlug": "release-actions"
     },
