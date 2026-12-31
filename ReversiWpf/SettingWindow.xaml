@@ -5,21 +5,25 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:ReversiWpf"
         mc:Ignorable="d"
-        Title="SettingWindow" Height="331.896" Width="581.035">
+        Title="SettingWindow" Height="331.896" Width="600">
     <Grid Margin="0,0,2,0">
         <GroupBox Header="対戦人数" HorizontalAlignment="Left" Height="53" Margin="10,10,0,0" VerticalAlignment="Top" Width="129">
             <RadioButton x:Name="radioButtonMode1" Content="一人" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" GroupName="radioButtonMode"/>
         </GroupBox>
         <RadioButton x:Name="radioButtonMode2" Content="二人" HorizontalAlignment="Left" Margin="82,37,0,0" VerticalAlignment="Top" GroupName="radioButtonMode"/>
-        <GroupBox Header="CPU強さ" HorizontalAlignment="Left" Height="53" Margin="148,10,0,0" VerticalAlignment="Top" Width="185">
+        <GroupBox Header="CPU強さ" HorizontalAlignment="Left" Height="53" Margin="148,10,0,0" VerticalAlignment="Top" Width="252">
             <RadioButton x:Name="radioButtonType1" Content="弱い" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" GroupName="radioButtonType"/>
         </GroupBox>
-        <RadioButton x:Name="radioButtonType2" Content="普通" HorizontalAlignment="Left" Margin="220,37,0,0" VerticalAlignment="Top" GroupName="radioButtonType"/>
-        <RadioButton x:Name="radioButtonType3" Content="強い" HorizontalAlignment="Left" Margin="276,37,0,0" VerticalAlignment="Top" GroupName="radioButtonType"/>
-        <GroupBox Header="色" HorizontalAlignment="Left" Height="53" Margin="342,10,0,0" VerticalAlignment="Top" Width="169">
+        <RadioButton x:Name="radioButtonType2" Content="普通" HorizontalAlignment="Left" Margin="215,37,0,0" VerticalAlignment="Top" GroupName="radioButtonType"/>
+        <RadioButton x:Name="radioButtonTypeFair" Content="やや強い" HorizontalAlignment="Left" Margin="268,37,0,0" VerticalAlignment="Top" GroupName="radioButtonType"/>
+        <RadioButton x:Name="radioButtonType3" Content="強い" HorizontalAlignment="Left" Margin="342,37,0,0" VerticalAlignment="Top" GroupName="radioButtonType"/>
+        <GroupBox Header="色" HorizontalAlignment="Left" Height="53" Margin="407,10,0,0" VerticalAlignment="Top" Width="165">
             <RadioButton x:Name="radioButtonPlayer1" Content="プレイヤー1" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" GroupName="radioButtonPlayer"/>
         </GroupBox>
-        <RadioButton x:Name="radioButtonPlayer2" Content="プレイヤー2" HorizontalAlignment="Left" Margin="434,37,0,0" VerticalAlignment="Top" GroupName="radioButtonPlayer"/>
+        <RadioButton x:Name="radioButtonPlayer2" Content="プレイヤー2" HorizontalAlignment="Left" Margin="499,37,0,0" VerticalAlignment="Top" GroupName="radioButtonPlayer"/>
+        <GroupBox Header="テーマ" HorizontalAlignment="Left" Height="53" Margin="484,69,0,0" VerticalAlignment="Top" Width="88">
+            <ComboBox x:Name="comboBoxTheme" HorizontalAlignment="Left" Margin="4,10,0,0" VerticalAlignment="Top" Width="72"/>
+        </GroupBox>
         <GroupBox Header="アシストモード" HorizontalAlignment="Left" Height="53" Margin="10,68,0,0" VerticalAlignment="Top" Width="129">
             <RadioButton x:Name="radioButtonAssist1" Content="OFF" HorizontalAlignment="Left" Margin="10,10,0,0" VerticalAlignment="Top" GroupName="radioButtonAssist"/>
         </GroupBox>

@@ -62,6 +62,7 @@ namespace ReversiWpf
 		{
 			InitializeComponent();
 			this.mSetting = mSetting;
+			for (var i = 0; i < ReversiTheme.Count; i++) comboBoxTheme.Items.Add(ReversiTheme.get(i).name);
 			this.reflectSettingForm();
 		}
 
@@ -92,17 +93,27 @@ namespace ReversiWpf
 				radioButtonType1.IsChecked = true;
 				radioButtonType2.IsChecked = false;
 				radioButtonType3.IsChecked = false;
+				radioButtonTypeFair.IsChecked = false;
 			}
 			else if(mSetting.mType == ReversiConst.DEF_TYPE_NOR)
 			{
 				radioButtonType1.IsChecked = false;
 				radioButtonType2.IsChecked = true;
+				radioButtonTypeFair.IsChecked = false;
+				radioButtonType3.IsChecked = false;
+			}
+			else if(mSetting.mType == ReversiConst.DEF_TYPE_FAIR)
+			{
+				radioButtonType1.IsChecked = false;
+				radioButtonType2.IsChecked = false;
+				radioButtonTypeFair.IsChecked = true;
 				radioButtonType3.IsChecked = false;
 			}
 			else
 			{
 				radioButtonType1.IsChecked = false;
 				radioButtonType2.IsChecked = false;
+				radioButtonTypeFair.IsChecked = false;
 				radioButtonType3.IsChecked = true;
 			}
 			// *** プレイヤーの色 *** //
@@ -246,6 +257,7 @@ namespace ReversiWpf
 				radioButtonMasuCntMenu7.IsChecked = false;
 				radioButtonMasuCntMenu8.IsChecked = true;
 			}
+			comboBoxTheme.SelectedIndex = mSetting.mTheme >= 0 && mSetting.mTheme < ReversiTheme.Count ? mSetting.mTheme : 0;
 			pictureBoxPlayerColor1.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(mSetting.mPlayerColor1.A,mSetting.mPlayerColor1.R,mSetting.mPlayerColor1.G,mSetting.mPlayerColor1.B));
 			pictureBoxPlayerColor2.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(mSetting.mPlayerColor2.A,mSetting.mPlayerColor2.R,mSetting.mPlayerColor2.G,mSetting.mPlayerColor2.B));
 			pictureBoxBackGroundColor.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(mSetting.mBackGroundColor.A,mSetting.mBackGroundColor.R,mSetting.mBackGroundColor.G,mSetting.mBackGroundColor.B));
@@ -268,7 +280,9 @@ namespace ReversiWpf
 			// *** 現在のタイプ *** //
 			if(radioButtonType1.IsChecked == true)			mSetting.mType = ReversiConst.DEF_TYPE_EASY;
 			else if(radioButtonType2.IsChecked == true)		mSetting.mType = ReversiConst.DEF_TYPE_NOR;
-			else											mSetting.mType = ReversiConst.DEF_TYPE_HARD;
+			else if(radioButtonTypeFair.IsChecked == true)		mSetting.mType = ReversiConst.DEF_TYPE_FAIR;
+			else										mSetting.mType = ReversiConst.DEF_TYPE_HARD;
+			mSetting.mTheme = comboBoxTheme.SelectedIndex >= 0 && comboBoxTheme.SelectedIndex < ReversiTheme.Count ? comboBoxTheme.SelectedIndex : 0;
 			// *** プレイヤーの色 *** //
 			if(radioButtonPlayer1.IsChecked == true)			mSetting.mPlayer = ReversiConst.REVERSI_STS_BLACK;
 			else											mSetting.mPlayer = ReversiConst.REVERSI_STS_WHITE;
