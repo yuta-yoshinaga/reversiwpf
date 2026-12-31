@@ -21,6 +21,9 @@ runs:
         path: artifacts/screen
         if-no-files-found: ignore
         retention-days: 14
+    - name: Use the windows
+      shell: pwsh
+      run: ./scripts/try-window.ps1 artifacts/app/ReversiWpf.exe
     - name: Check that the start test can fail
       shell: pwsh
       run: |
