@@ -226,7 +226,6 @@ namespace ReversiWpf
 
 			if (this.mReversi.getColorEna(this.mCurColor) == 0) {
 				if (this.mReversi.setMasuSts(this.mCurColor, y, x) == 0) {
-					if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
 					if (this.mSetting.mAssist == ReversiConst.DEF_ASSIST_ON) {
 						// *** メッセージ送信 *** //
 						this.execMessage(ReversiConst.LC_MSG_ERASE_INFO_ALL, null);
@@ -440,16 +439,17 @@ namespace ReversiWpf
 					if (pInfo != null) {
 						setY = pInfo.y;
 						setX = pInfo.x;
-						if (this.mSetting.mType != ReversiConst.DEF_TYPE_EASY) {	// 強いコンピューター
-							int cpuflg0, cpuflg1, cpuflg2, cpuflg3, mem, mem2, mem3, mem4, rcnt1, rcnt2, kadocnt, loop, pcnt, passCnt, othColor, othBet, ownBet, endZone;
+						if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD || this.mSetting.mType == ReversiConst.DEF_TYPE_FAIR) {
+							int best = this.searchMove(color);
+							setY = best / this.mSetting.mMasuCnt;
+							setX = best % this.mSetting.mMasuCnt;
+						} else if (this.mSetting.mType == ReversiConst.DEF_TYPE_NOR) {	// 普通のコンピューター
+							int cpuflg0, cpuflg1, cpuflg2, cpuflg3, mem, rcnt1, rcnt2, kadocnt, loop, pcnt, passCnt, othColor, othBet;
 							cpuflg0 = 0;
 							cpuflg1 = 0;
 							cpuflg2 = 0;
 							cpuflg3 = 0;
 							mem = -1;
-							mem2 = -1;
-							mem3 = -1;
-							mem4 = -1;
 							rcnt1 = 0;
 							rcnt2 = 0;
 							kadocnt = 0;
@@ -459,9 +459,6 @@ namespace ReversiWpf
 							if (color == ReversiConst.REVERSI_STS_BLACK) othColor = ReversiConst.REVERSI_STS_WHITE;
 							else othColor = ReversiConst.REVERSI_STS_BLACK;
 							othBet = this.mReversi.getBetCnt(othColor);				// 対戦相手のコマ数
-							ownBet = this.mReversi.getBetCnt(color);				// 自分のコマ数
-							endZone = 0;
-							if ((loop - (othBet + ownBet)) <= 16) endZone = 1;		// ゲーム終盤フラグON
 							for (var i = 0; i < loop; i++) {
 								this.mCpu[i].x = 0;
 								this.mCpu[i].y = 0;
@@ -522,113 +519,18 @@ namespace ReversiWpf
 							}
 
 							if (pcnt == 0 && passCnt == 0) {
-								var badPoint = -1;
-								var goodPoint = -1;
-								var pointCnt = -1;
-								var ownPointCnt = -1;
-								ReversiAnz tmpAnz;
 								if (rcnt1 != 0) {
 									for (var i = 0; i < rcnt1; i++) {
-										if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) {
-											tmpAnz = this.mReversi.getPointAnz(color, this.mCpu[i].y, this.mCpu[i].x);
-											if (tmpAnz != null) {
-												if (badPoint == -1) {
-													badPoint = tmpAnz.badPoint;
-													goodPoint = tmpAnz.goodPoint;
-													pointCnt = tmpAnz.pointCnt;
-													ownPointCnt = tmpAnz.ownPointCnt;
-													mem2 = i;
-													mem3 = i;
-													mem4 = i;
-												} else {
-													if (tmpAnz.badPoint < badPoint) {
-														badPoint = tmpAnz.badPoint;
-														mem2 = i;
-													}
-													if (goodPoint < tmpAnz.goodPoint) {
-														goodPoint = tmpAnz.goodPoint;
-														mem3 = i;
-													}
-													if (tmpAnz.pointCnt < pointCnt) {
-														pointCnt = tmpAnz.pointCnt;
-														ownPointCnt = tmpAnz.ownPointCnt;
-														mem4 = i;
-													} else if (tmpAnz.pointCnt == pointCnt) {
-														if (ownPointCnt < tmpAnz.ownPointCnt) {
-															ownPointCnt = tmpAnz.ownPointCnt;
-															mem4 = i;
-														}
-													}
-												}
-											}
-										}
 										if (this.mReversi.getMasuStsEna(color, this.mCpu[i].y, this.mCpu[i].x) == 2) {
 											mem = i;
 										}
 									}
-									if (mem2 != -1) {
-										if (endZone != 0) {							// 終盤なら枚数重視
-											if (mem3 != -1) {
-												mem2 = mem3;
-											}
-										} else {
-											if (mem4 != -1) {
-												mem2 = mem4;
-											}
-										}
-										mem = mem2;
-									}
 									if (mem == -1) mem = r.Next(rcnt1);
 								} else if (kadocnt != 0) {
 									for (var i = 0; i < kadocnt; i++) {
-										if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) {
-											tmpAnz = this.mReversi.getPointAnz(color, this.mEdge[i].y, this.mEdge[i].x);
-											if (tmpAnz != null) {
-												if (badPoint == -1) {
-													badPoint = tmpAnz.badPoint;
-													goodPoint = tmpAnz.goodPoint;
-													pointCnt = tmpAnz.pointCnt;
-													ownPointCnt = tmpAnz.ownPointCnt;
-													mem2 = i;
-													mem3 = i;
-													mem4 = i;
-												} else {
-													if (tmpAnz.badPoint < badPoint) {
-														badPoint = tmpAnz.badPoint;
-														mem2 = i;
-													}
-													if (goodPoint < tmpAnz.goodPoint) {
-														goodPoint = tmpAnz.goodPoint;
-														mem3 = i;
-													}
-													if (tmpAnz.pointCnt < pointCnt) {
-														pointCnt = tmpAnz.pointCnt;
-														ownPointCnt = tmpAnz.ownPointCnt;
-														mem4 = i;
-													} else if (tmpAnz.pointCnt == pointCnt) {
-														if (ownPointCnt < tmpAnz.ownPointCnt) {
-															ownPointCnt = tmpAnz.ownPointCnt;
-															mem4 = i;
-														}
-													}
-												}
-											}
-										}
 										if (this.mReversi.getMasuStsEna(color, this.mEdge[i].y, this.mEdge[i].x) == 2) {
 											mem = i;
 										}
-									}
-									if (mem2 != -1) {
-										if (endZone != 0) {							// 終盤なら枚数重視
-											if (mem3 != -1) {
-												mem2 = mem3;
-											}
-										} else {
-											if (mem4 != -1) {
-												mem2 = mem4;
-											}
-										}
-										mem = mem2;
 									}
 									if (mem == -1) mem = r.Next(kadocnt);
 									// *** 置いても平気な角があればそこに置く*** //
@@ -652,10 +554,11 @@ namespace ReversiWpf
 									setX = this.mEdge[rcnt2].x;
 								}
 							}
+
 						}
 
+						if (this.mResetPending != 0) return update;
 						if (this.mReversi.setMasuSts(color, setY, setX) == 0) {
-							if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
 							this.sendDrawMsg(setY, setX);							// 描画
 							this.sendLastMove();
 							update = 1;
@@ -673,8 +576,24 @@ namespace ReversiWpf
 					this.execMessage(ReversiConst.LC_MSG_DRAW_INFO_ALL, null);
 				}
 			}
-
 			return update;
+		}
+
+		/// @brief 試し打ちで手を選びます。
+		/// @fn int searchMove(int color)
+		private int searchMove(int color)
+		{
+			int size = this.mSetting.mMasuCnt;
+			var stones = new int[size * size];
+			for (var i = 0; i < stones.Length; i++) stones[i] = this.mReversi.getMasuSts(i / size, i % size);
+			var moves = new int[this.mReversi.getPointCnt(color)];
+			for (var i = 0; i < moves.Length; i++) {
+				ReversiPoint point = this.mReversi.getPoint(color, i);
+				moves[i] = point.y * size + point.x;
+			}
+			// *** 新しい対局が待っていれば、途中でやめる *** //
+			var search = new ReversiSearch(stones, size, this.r, () => this.mResetPending != 0);
+			return search.best(moves, color, ReversiSearch.budget(this.mSetting.mType));
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -826,7 +745,6 @@ namespace ReversiWpf
 			while (check.getColorEna(color) != 0) color = otherColor(color);
 			// *** CPUの手番で閉じた対局は、CPUが打つところから続ける *** //
 			bool cpuTurn = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && color != this.mSetting.mPlayer;
-			if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) check.AnalysisReversi(0, 0);
 			Interlocked.Increment(ref this._mResetPending);
 			lock (this._playLock) {
 				Interlocked.Decrement(ref this._mResetPending);
@@ -1006,7 +924,6 @@ namespace ReversiWpf
 					ReversiPoint pInfo = this.mReversi.getPoint(ReversiConst.REVERSI_STS_BLACK, r.Next(pCnt));
 					if (pInfo != null) {
 						this.mReversi.setMasuSts(ReversiConst.REVERSI_STS_BLACK, pInfo.y, pInfo.x);
-						if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
 					}
 				}
 			}

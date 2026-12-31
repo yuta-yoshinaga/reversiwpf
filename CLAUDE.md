@@ -27,7 +27,7 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 ## Architecture
 
 - `ReversiWpf/Model/` contains UI-independent game logic. `MyReversi` manages the board and rules, `ReversiPlay` manages turns and CPU play, and `ReversiSetting`, `ReversiConst`, `HslColor`, and related classes hold settings and game data.
-- `MainWindow` and `SettingWindow` provide the WPF UI. `ReversiPlay` reports UI updates through its callback delegates. A turn holds a lock while it calls them, and `reset()` waits for that lock, so never call `reset()`, `restore()`, or `changeSetting()` on the UI thread. `ReversiSave` and `ReversiRecord` are the unfinished game and the results against the CPU; `MainWindow` keeps them as `Save.xml` and `Record.xml` next to the settings.
+- `MainWindow` and `SettingWindow` provide the WPF UI. `ReversiPlay` reports UI updates through its callback delegates. A turn holds a lock while it calls them, and `reset()` waits for that lock, so never call `reset()`, `restore()`, or `changeSetting()` on the UI thread. `ReversiSave` and `ReversiRecord` are the unfinished game and the results against the CPU; `MainWindow` keeps them as `Save.xml` and `Record.xml` next to the settings. `ReversiSearch` chooses the moves of the two strongest CPUs by playing random games to the end; `ReversiCursor` and `ReversiTheme` are the keyboard cursor and the window colors.
 - The distributable app is built from the old-style `ReversiWpf/ReversiWpf.csproj` with Windows MSBuild. `tools/WpfBuildCheck/WpfBuildCheck.csproj` compiles the same source for `net461` as a verification check; its output is not distributed. Register every new `.cs` and `.xaml` file in the old-style project file; `.claude/hooks/project-files.test.sh` checks registrations.
 - Do not build `ReversiWpf.sln` with `dotnet`; it contains the old-style WPF project. The xUnit test project is `ReversiWpf.Tests/` and is intentionally separate from the solution.
 - Files listed in `.claude/hooks/shared-hooks.manifest` are shared copies from go_trumpcards at the revision in `scripts/shared-hooks.conf`. Update their source there first, then use `bash scripts/shared-hooks.sh sync <commit>` with a commit from its `develop`; CI checks for differences. `csharp-build-guard.sh` is specific to this repository.
@@ -41,7 +41,7 @@ Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They 
 1. Run `bash scripts/lint.sh` and `bash scripts/test.sh` for C# or XAML changes.
 2. Run the coverage gate for changes in `Model/`.
 3. Run `bash scripts/hooks-test.sh` for hook, workflow, or repository instruction changes.
-4. CI only checks that the window opens. Say so when a change to the windows was not tried by hand on Windows.
+4. CI only checks what `scripts/try-window.ps1` does in the windows. Look at the `screen` artifact after a change to them, and say so when it was not tried by hand on Windows.
 5. Review the diff for unintended files, and confirm that documented paths and commands exist.
 
 ## CI

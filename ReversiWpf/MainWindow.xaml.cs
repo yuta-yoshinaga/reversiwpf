@@ -64,6 +64,7 @@ namespace ReversiWpf
 		private int lastMoveY = -1;											//!< 最後に置いた石のY座標
 		private int lastMoveX = -1;											//!< 最後に置いた石のX座標
 		private ReversiRecord m_Record = new ReversiRecord();				//!< 戦績
+		private ReversiCursor keyboardCursor = new ReversiCursor();		//!< キーボードカーソル
 
 		[System.Runtime.InteropServices.DllImport("gdi32.dll")]
 		public static extern bool DeleteObject(IntPtr hObject);				//!< gdi32.dllのDeleteObjectメソッドの使用を宣言する。
@@ -103,6 +104,7 @@ namespace ReversiWpf
 				this.m_ReversiPlay.moves = this.MovesMsg;
 				this.m_ReversiPlay.lastMove = this.LastMoveMsg;
 				this.m_ReversiPlay.gameResult = this.GameResultMsg;
+				this.applyTheme();
 				this.m_Record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml")) ?? new ReversiRecord();
 				this.UpdateWindowTitle();
 				ReversiSave save = this.LoadXmlFile<ReversiSave>(this.GetDataPath("Save.xml"));
@@ -535,6 +537,9 @@ namespace ReversiWpf
 					//リソースを解放する
 					fnt.Dispose();
 				}
+				if (this.keyboardCursor.visible && this.keyboardCursor.y == y && this.keyboardCursor.x == x) {
+					using (System.Drawing.Pen cursorPen = new System.Drawing.Pen(System.Drawing.Color.Orange, 3.0F)) g.DrawRectangle(cursorPen, 2, 2, (float)curPict.ActualWidth - 4, (float)curPict.ActualHeight - 4);
+				}
 				// リソースを解放する
 				g.Dispose();
 				curPen1.Dispose();
@@ -622,15 +627,102 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		private void pictureBox_Click(object sender, MouseButtonEventArgs e)
 		{
+			this.HideKeyboardCursor();
+			int x = Grid.GetColumn((UIElement)sender);
+			int y = Grid.GetRow((UIElement)sender);
+			this.PlaySquare(y, x);
+		}
 
-			int Column = Grid.GetColumn((UIElement)sender);
-			int Row = Grid.GetRow((UIElement)sender);
-
-			Console.WriteLine("click y=" + Row + " x=" + Column);
-
-			Task newTask = new Task( () => { this.m_ReversiPlay.reversiPlay(Row, Column); } );
+		/// @brief 指定したマスを非同期で打ちます。
+		/// @fn void PlaySquare(int y, int x)
+		private void PlaySquare(int y, int x)
+		{
+			Task newTask = new Task(() => { this.m_ReversiPlay.reversiPlay(y, x); });
 			newTask.Start();
+		}
 
+		/// @brief キーボードカーソルを前後のマスに描画します。
+		/// @fn void RefreshKeyboardCursor(int oldY, int oldX)
+		private void RefreshKeyboardCursor(int oldY, int oldX)
+		{
+			if (oldY >= 0) this.DrawSingleLocal(oldY, oldX, this.drawSts[oldY, oldX], this.drawBk[oldY, oldX], this.drawText[oldY, oldX]);
+			if (this.keyboardCursor.visible) this.DrawSingleLocal(this.keyboardCursor.y, this.keyboardCursor.x, this.drawSts[this.keyboardCursor.y, this.keyboardCursor.x], this.drawBk[this.keyboardCursor.y, this.keyboardCursor.x], this.drawText[this.keyboardCursor.y, this.keyboardCursor.x]);
+		}
+
+		/// @brief キーボードカーソルを隠します。
+		/// @fn void HideKeyboardCursor()
+		private void HideKeyboardCursor()
+		{
+			if (!this.keyboardCursor.visible) return;
+			int y = this.keyboardCursor.y;
+			int x = this.keyboardCursor.x;
+			this.keyboardCursor.hide();
+			this.RefreshKeyboardCursor(y, x);
+		}
+
+		/// @brief キーボード入力を処理します。
+		/// @fn void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+		private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+		{
+			if (e.Key == Key.Tab) { this.HideKeyboardCursor(); return; }
+			if (e.Key == Key.Escape) { this.HideKeyboardCursor(); e.Handled = true; return; }
+			if (e.Key == Key.F2) { this.btn_reset_Click(this.btn_reset, new RoutedEventArgs()); e.Handled = true; return; }
+			if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && e.Key == Key.Z) {
+				if (this.btn_undo.IsEnabled) this.btn_undo_Click(this.btn_undo, new RoutedEventArgs());
+				e.Handled = true;
+				return;
+			}
+			if (this.textBoxMoves.IsKeyboardFocusWithin) return;
+			int dy = e.Key == Key.Up ? -1 : e.Key == Key.Down ? 1 : 0;
+			int dx = e.Key == Key.Left ? -1 : e.Key == Key.Right ? 1 : 0;
+			if (dy != 0 || dx != 0) {
+				int oldY = this.keyboardCursor.visible ? this.keyboardCursor.y : -1;
+				int oldX = this.keyboardCursor.visible ? this.keyboardCursor.x : -1;
+				this.keyboardCursor.move(dy, dx, this.m_AppSettings.mMasuCnt);
+				this.RefreshKeyboardCursor(oldY, oldX);
+				e.Handled = true;
+				return;
+			}
+			if (this.keyboardCursor.visible && (e.Key == Key.Enter || e.Key == Key.Space)) {
+				this.PlaySquare(this.keyboardCursor.y, this.keyboardCursor.x);
+				e.Handled = true;
+			}
+		}
+
+		/// @brief 現在のテーマを画面に反映します。
+		/// @fn void applyTheme()
+		private void applyTheme()
+		{
+			ReversiTheme theme = ReversiTheme.get(this.m_AppSettings.mTheme);
+			if (this.m_AppSettings.mTheme == 0) {
+				this.ClearValue(BackgroundProperty);
+				this.grid_reversi_fields.ClearValue(BackgroundProperty);
+				this.label_sts1.ClearValue(ForegroundProperty);
+				this.label_sts2.ClearValue(ForegroundProperty);
+				this.textBoxMoves.ClearValue(BackgroundProperty);
+				this.textBoxMoves.ClearValue(ForegroundProperty);
+				Button[] buttons = { this.btn_reset, this.btn_undo, this.btn_setting };
+				foreach (Button button in buttons) {
+					button.Style = null;
+					button.ClearValue(BackgroundProperty);
+					button.ClearValue(ForegroundProperty);
+				}
+			} else {
+				this.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(theme.window.A, theme.window.R, theme.window.G, theme.window.B));
+				this.grid_reversi_fields.Background = this.Background;
+				SolidColorBrush text = new SolidColorBrush(System.Windows.Media.Color.FromArgb(theme.text.A, theme.text.R, theme.text.G, theme.text.B));
+				SolidColorBrush buttonColor = new SolidColorBrush(System.Windows.Media.Color.FromArgb(theme.button.A, theme.button.R, theme.button.G, theme.button.B));
+				this.label_sts1.Foreground = text;
+				this.label_sts2.Foreground = text;
+				this.textBoxMoves.Background = buttonColor;
+				this.textBoxMoves.Foreground = text;
+				Button[] buttons = { this.btn_reset, this.btn_undo, this.btn_setting };
+				foreach (Button button in buttons) {
+					button.Style = (Style)this.FindResource("ThemeButton");
+					button.Background = buttonColor;
+					button.Foreground = text;
+				}
+			}
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -719,6 +811,7 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		private void btn_setting_Click(object sender, RoutedEventArgs e)
 		{
+			this.HideKeyboardCursor();
 			System.IO.Directory.CreateDirectory(System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiWpf");
 			string setPath = System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiWpf\\" + "AppSetting.xml";
 
@@ -727,6 +820,7 @@ namespace ReversiWpf
 			if (form.ShowDialog() != true) return;
 
 			this.m_AppSettings = form.mSetting;
+			this.applyTheme();
 			SaveSettingXml(setPath,ref this.m_AppSettings);
 			this.UpdateWindowTitle();
 

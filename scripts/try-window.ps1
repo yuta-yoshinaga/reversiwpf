@@ -3,7 +3,7 @@
 param([Parameter(Mandatory)][string]$Exe, [string]$OutDir, [switch]$Force)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI -and -not $Force) { throw 'try-window: this deletes your settings and your record; add -Force to run it' }
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type -Namespace TryWindow -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -55,6 +55,11 @@ function Click-Square([int]$row, [int]$column, [int]$size) {
   Start-Sleep -Milliseconds 100
   [TryWindow.Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
   [TryWindow.Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+function Send-Keys([string]$keys) {
+  [void][TryWindow.Native]::SetForegroundWindow($process.MainWindowHandle)
+  Start-Sleep -Milliseconds 500
+  [Windows.Forms.SendKeys]::SendWait($keys)
 }
 function Get-Moves { (Find $main 'textBoxMoves').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value }
 function Wait-Moves([string]$moves, [bool]$canUndo) {
@@ -164,6 +169,40 @@ try {
   Click-Square 4 6 10
   [void](Wait-For { (Get-Moves) -match '^1g5 2[a-j]([1-9]|10)$' } "the answer of the CPU (now '$(Get-Moves)')")
   Assert $true "the CPU answered: $(Get-Moves)"
+
+  # The strong CPU and the dark theme, with the keyboard only. The first arrow shows the cursor in the middle, at f6.
+  $window = Open-Settings
+  Choose $window 'radioButtonType3'
+  $theme = Find $window 'comboBoxTheme'
+  $theme.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Expand()
+  $item = Wait-For { $theme.FindFirst($tree::Descendants, (Condition $element::NameProperty 'ダーク')) } 'the dark theme'
+  $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  $theme.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern).Collapse()
+  Start-Sleep -Milliseconds 300
+  Save-Picture 'setting'
+  Click $window 'buttonSave'
+  Wait-Closed
+  Assert ((Get-Content $settings -Raw) -match '<mTheme>1</mTheme>') 'the theme is saved'
+  Wait-Title 'Reversi - 強い 0勝 0分 0敗'
+  Wait-Moves '' $false
+  Send-Keys '{UP}{UP}{RIGHT}'
+  Start-Sleep -Milliseconds 300
+  Save-Picture 'cursor'
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  Send-Keys '{ENTER}'
+  [void](Wait-For { (Get-Moves) -match '^1g5 2[a-j]([1-9]|10)$' } "the answer of the strong CPU (now '$(Get-Moves)')")
+  Assert $true "the strong CPU answered in $($watch.ElapsedMilliseconds) ms: $(Get-Moves)"
+  Start-Sleep -Milliseconds 500
+  Save-Picture 'dark'
+  Send-Keys '^z'
+  Wait-Moves '' $false
+  Send-Keys ' ' # the cursor is still at g5
+  [void](Wait-For { (Get-Moves) -match '^1g5 2' } 'the move with the space key')
+  Send-Keys '{F2}'
+  Wait-Moves '' $false
+  Send-Keys '{ESC}{ENTER}'
+  Start-Sleep -Seconds 1
+  Wait-Moves '' $false
   Stop-App
 } finally {
   if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
