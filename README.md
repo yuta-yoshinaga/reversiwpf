@@ -11,6 +11,9 @@ git clone https://github.com/yuta-yoshinaga/reversiwpf.git
 cd reversiwpf
 ```
 
+### Test
+Docker または .NET SDK 10 が必要です。`bash scripts/lint.sh` でアプリと試験プロジェクトをビルドし、`bash scripts/test.sh` で Model の xUnit 試験を実行します。
+
 ### Deploy
 [API Document](https://yuta-yoshinaga.github.io/reversiwpf/)
 
