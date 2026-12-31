@@ -1,9 +1,14 @@
 # Use the real windows of the app through UI Automation, as a user would.
 # It deletes the saved settings of the app, so it needs -Force outside of CI.
-param([Parameter(Mandatory)][string]$Exe, [switch]$Force)
+param([Parameter(Mandatory)][string]$Exe, [string]$OutDir, [switch]$Force)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI -and -not $Force) { throw 'try-window: this deletes your settings; add -Force to run it' }
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
+Add-Type -Namespace TryWindow -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+'@
 $settings = Join-Path $env:ProgramData 'Y.Y Magic\ReversiWpf\AppSetting.xml'
 $tree = [Windows.Automation.TreeScope]
 $element = [Windows.Automation.AutomationElement]
@@ -37,7 +42,33 @@ function Open-Settings {
   [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($button)
 }
 function Wait-Closed { [void](Wait-For { -not $main.FindFirst($tree::Descendants, (Condition $element::AutomationIdProperty 'buttonCancel')) } 'the settings to close') }
-function Count-Images { $main.FindAll($tree::Descendants, (Condition $element::ControlTypeProperty ([Windows.Automation.ControlType]::Image))).Count }
+function Get-Images { $main.FindAll($tree::Descendants, (Condition $element::ControlTypeProperty ([Windows.Automation.ControlType]::Image))) }
+# A square is a Canvas, which UI Automation cannot invoke, so use the mouse.
+function Click-Square([int]$row, [int]$column, [int]$size) {
+  $area = (Get-Images)[$row * $size + $column].Current.BoundingRectangle
+  [void][TryWindow.Native]::SetForegroundWindow($process.MainWindowHandle)
+  [void][TryWindow.Native]::SetCursorPos([int]($area.X + $area.Width / 2), [int]($area.Y + $area.Height / 2))
+  Start-Sleep -Milliseconds 100
+  [TryWindow.Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  [TryWindow.Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+function Get-Moves { (Find $main 'textBoxMoves').GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).Current.Value }
+function Wait-Moves([string]$moves, [bool]$canUndo) {
+  [void](Wait-For { (Get-Moves) -eq $moves -and (Find $main 'btn_undo').Current.IsEnabled -eq $canUndo } "the moves '$moves' (now '$(Get-Moves)')")
+  Assert $true "the moves are '$moves' and UNDO is $(if ($canUndo) { 'enabled' } else { 'disabled' })"
+}
+function Save-Picture([string]$name) {
+  if (-not $OutDir) { return }
+  New-Item $OutDir -ItemType Directory -Force | Out-Null
+  $area = $main.Current.BoundingRectangle
+  $bitmap = [Drawing.Bitmap]::new([int]$area.Width, [int]$area.Height)
+  $graphics = [Drawing.Graphics]::FromImage($bitmap)
+  $graphics.CopyFromScreen([int]$area.X, [int]$area.Y, 0, 0, $bitmap.Size)
+  $bitmap.Save((Join-Path (Resolve-Path $OutDir) "$name.png"))
+  $graphics.Dispose()
+  $bitmap.Dispose()
+}
+function Count-Images { (Get-Images).Count }
 
 if (Test-Path $settings) { Remove-Item $settings }
 $process = Start-Process (Resolve-Path $Exe) -PassThru
@@ -68,6 +99,19 @@ try {
   foreach ($i in 1..3) { Click $main 'btn_reset'; Start-Sleep -Milliseconds 700 }
   $images = Count-Images
   Assert ($images -eq 100) "every square of the 10x10 board has one picture ($images pictures)"
+
+  # Two players on the 10x10 board: black at g5, then white at g4.
+  Wait-Moves '' $false
+  Click-Square 4 6 10
+  Wait-Moves '1g5' $true
+  Click-Square 3 6 10
+  Wait-Moves '1g5 2g4' $true
+  Start-Sleep -Milliseconds 500
+  Save-Picture 'moves'
+  Click $main 'btn_undo'
+  Wait-Moves '1g5' $true
+  Click $main 'btn_undo'
+  Wait-Moves '' $false
 
   [void]$process.CloseMainWindow()
   Assert ($process.WaitForExit(10000)) 'the window closes'
