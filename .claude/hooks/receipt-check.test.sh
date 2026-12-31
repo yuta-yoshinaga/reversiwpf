@@ -15,6 +15,8 @@ for script in hooks-test lint test coverage; do
   cat >"$path" <<'SCRIPT'
 #!/usr/bin/env bash
 printf '%s\n' "${OUTPUT:-ok}" >&2
+# Stop the caller before it can record the result.
+[[ ${0##*/} != "${KILL_CALLER_OF:-}" ]] || kill -9 "$PPID"
 exit "${RC:-0}"
 SCRIPT
   chmod +x "$path"
@@ -34,4 +36,10 @@ run 1 RC=8 OUTPUT=$'start\nlast diagnostic' || { cat "$TMP/out"; exit 1; }
 grep -q '^last diagnostic$' "$TMP/out"
 run 0 RC=0 OUTPUT=ok || { cat "$TMP/out"; exit 1; }
 grep -q '^receipt check: ok$' "$TMP/out"
+# Without a place for the results nothing is checked, so that must not count as a pass.
+run 1 TMPDIR="$TMP/missing" || { echo 'FAIL: passed without a temporary directory'; cat "$TMP/out"; exit 1; }
+if grep -q '^receipt check: ok$' "$TMP/out"; then echo 'FAIL: said ok without a temporary directory'; exit 1; fi
+# A check that was stopped before its result was recorded has not passed.
+run 1 KILL_CALLER_OF=hooks-test.sh || { echo 'FAIL: passed without the result of the hook tests'; cat "$TMP/out"; exit 1; }
+grep -q '^FAILED hooks ' "$TMP/out" || { echo 'FAIL: the missing result is not reported'; cat "$TMP/out"; exit 1; }
 echo 'receipt-check: ok'

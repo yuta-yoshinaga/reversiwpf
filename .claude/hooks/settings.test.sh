@@ -11,11 +11,16 @@ assert registered==actual, (registered, actual)
 # The hooks run inside a repository, and look for its root.
 subprocess.run(['git','init','-q',str(tmp)],check=True)
 (tmp/'json.py').write_text("open('POISONED','w').write('x')\nraise RuntimeError('loaded local json')\n")
+(tmp/'nested').mkdir(); (tmp/'.claude').mkdir(); (tmp/'.claude/hooks').symlink_to(root/'.claude/hooks',target_is_directory=True)
+(tmp/'nested/json.py').write_text((tmp/'json.py').read_text())
+without={k:v for k,v in os.environ.items() if k!='CLAUDE_PROJECT_DIR'}
+# The commands must find the hooks from a nested directory too, without the project variable.
 for h in hooks:
- command=h['command'].replace('${CLAUDE_PROJECT_DIR:-.}', str(root))
- p=subprocess.run(['bash','-c',command],cwd=tmp,input=json.dumps({'tool_input':{'command':'echo hi'}}),text=True,capture_output=True,timeout=15,env={**os.environ,'CLAUDE_PROJECT_DIR':str(root)})
- assert p.returncode==0,(h,p.stdout,p.stderr)
- assert json.loads(p.stdout)=={},(h,p.stdout)
+ for cwd,env in ((tmp,{**without,'CLAUDE_PROJECT_DIR':str(root)}),(tmp/'nested',without)):
+  p=subprocess.run(['bash','-c',h['command']],cwd=cwd,input=json.dumps({'tool_input':{'command':'echo hi'}}),text=True,capture_output=True,timeout=15,env=env)
+  assert p.returncode==0,(h,cwd,p.stdout,p.stderr)
+  assert json.loads(p.stdout)=={},(h,cwd,p.stdout)
+assert not (tmp/'nested/POISONED').exists()
 assert not (tmp/'POISONED').exists()
 print('settings and isolated-python guards: ok')
 PY
