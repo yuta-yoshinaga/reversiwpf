@@ -156,11 +156,11 @@ namespace ReversiWpf
 				XmlSerializer serializer = new XmlSerializer(typeof(ReversiSetting));
 				ret = new ReversiSetting();
 
-				FileStream fsr = new FileStream(path, FileMode.Open);
-
-				// *** XMLファイルを読み込み、逆シリアル化（復元）する *** //
-				ret = (ReversiSetting)serializer.Deserialize(fsr);
-				fsr.Close();
+				using (FileStream fsr = new FileStream(path, FileMode.Open))
+				{
+					// *** XMLファイルを読み込み、逆シリアル化（復元）する *** //
+					ret = (ReversiSetting)serializer.Deserialize(fsr);
+				}
 			}
 			catch (Exception ex)
 			{
@@ -278,6 +278,8 @@ namespace ReversiWpf
 		{
 			this.SaveGame();
 			if (player == 0) return;
+			ReversiRecord record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml"));
+			if (record != null) this.m_Record = record;
 			this.m_Record.add(winner, player, level);
 			this.SaveXmlFile(this.GetDataPath("Record.xml"), this.m_Record);
 			Dispatcher.Invoke(new Action(this.UpdateWindowTitle));
@@ -627,10 +629,18 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		private void pictureBox_Click(object sender, MouseButtonEventArgs e)
 		{
+			this.HideMovesFocus();
 			this.HideKeyboardCursor();
 			int x = Grid.GetColumn((UIElement)sender);
 			int y = Grid.GetRow((UIElement)sender);
 			this.PlaySquare(y, x);
+		}
+
+		/// @brief 棋譜欄がフォーカス中ならウィンドウへ移します。
+		/// @fn void HideMovesFocus()
+		private void HideMovesFocus()
+		{
+			if (this.textBoxMoves.IsKeyboardFocusWithin) Keyboard.Focus(this);
 		}
 
 		/// @brief 指定したマスを非同期で打ちます。
@@ -664,9 +674,21 @@ namespace ReversiWpf
 		/// @fn void Window_PreviewKeyDown(object sender, KeyEventArgs e)
 		private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
 		{
-			if (e.Key == Key.Tab) { this.HideKeyboardCursor(); return; }
-			if (e.Key == Key.Escape) { this.HideKeyboardCursor(); e.Handled = true; return; }
-			if (e.Key == Key.F2) { this.btn_reset_Click(this.btn_reset, new RoutedEventArgs()); e.Handled = true; return; }
+			if (e.Key == Key.Tab) {
+				this.HideKeyboardCursor();
+				return;
+			}
+			if (e.Key == Key.Escape) {
+				this.HideKeyboardCursor();
+				this.HideMovesFocus();
+				e.Handled = true;
+				return;
+			}
+			if (e.Key == Key.F2) {
+				this.btn_reset_Click(this.btn_reset, new RoutedEventArgs());
+				e.Handled = true;
+				return;
+			}
 			if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && e.Key == Key.Z) {
 				if (this.btn_undo.IsEnabled) this.btn_undo_Click(this.btn_undo, new RoutedEventArgs());
 				e.Handled = true;
@@ -694,6 +716,7 @@ namespace ReversiWpf
 		private void applyTheme()
 		{
 			ReversiTheme theme = ReversiTheme.get(this.m_AppSettings.mTheme);
+			Button[] buttons = { this.btn_reset, this.btn_undo, this.btn_setting };
 			if (this.m_AppSettings.mTheme == 0) {
 				this.ClearValue(BackgroundProperty);
 				this.grid_reversi_fields.ClearValue(BackgroundProperty);
@@ -701,7 +724,6 @@ namespace ReversiWpf
 				this.label_sts2.ClearValue(ForegroundProperty);
 				this.textBoxMoves.ClearValue(BackgroundProperty);
 				this.textBoxMoves.ClearValue(ForegroundProperty);
-				Button[] buttons = { this.btn_reset, this.btn_undo, this.btn_setting };
 				foreach (Button button in buttons) {
 					button.Style = null;
 					button.ClearValue(BackgroundProperty);
@@ -716,7 +738,6 @@ namespace ReversiWpf
 				this.label_sts2.Foreground = text;
 				this.textBoxMoves.Background = buttonColor;
 				this.textBoxMoves.Foreground = text;
-				Button[] buttons = { this.btn_reset, this.btn_undo, this.btn_setting };
 				foreach (Button button in buttons) {
 					button.Style = (Style)this.FindResource("ThemeButton");
 					button.Background = buttonColor;
@@ -825,15 +846,12 @@ namespace ReversiWpf
 			this.UpdateWindowTitle();
 
 			// *** フォームが必要なくなったところで、Disposeを呼び出す *** //
-			ReversiSetting newSetting = this.m_AppSettings;
-			// *** ルールが変わらなければ、対局を続ける *** //
-			bool canContinue = this.m_ReversiPlay.canContinue(newSetting);
+			this.m_ReversiPlay.mNextSetting = this.m_AppSettings;
 			this.appInit();
 			Task newTask = new Task(() =>
 			{
 				System.Threading.Thread.Sleep(500);
-				if (canContinue) this.m_ReversiPlay.changeSetting(newSetting);
-				else this.m_ReversiPlay.reset(newSetting);
+				this.m_ReversiPlay.applyNextSetting();
 			});
 			newTask.Start();
 		}

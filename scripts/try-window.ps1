@@ -201,6 +201,8 @@ try {
   Send-Keys '{F2}'
   Wait-Moves '' $false
   # Escape hides the cursor, so the next arrow only shows it again, still at g5.
+  # The arrows belong to the list of moves while it has the focus; Escape gives them back to the board.
+  (Find $main 'textBoxMoves').SetFocus()
   Send-Keys '{ESC}{RIGHT}{ENTER}'
   [void](Wait-For { (Get-Moves) -match '^1g5 2' } 'the move after the cursor was hidden')
   Assert $true 'the cursor comes back where it was'

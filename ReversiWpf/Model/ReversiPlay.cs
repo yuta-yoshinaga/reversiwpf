@@ -58,6 +58,8 @@ namespace ReversiWpf
 		private int _mPlayLock = 0;								//!< プレイロック
 		private readonly object _playLock = new object();			//!< プレイとリセットの排他ロック
 		private int _mResetPending = 0;							//!< リセット待機フラグ
+		private volatile ReversiSetting _mNextSetting = null;	//!< 次に使う設定
+		private int _resultSent = 0;							//!< 対局結果通知フラグ
 		private ViewMsgDlg _viewMsgDlg = null;					//!< メッセージコールバック
 		private DrawSingle _drawSingle = null;					//!< 描画コールバック
 		private CurColMsg _curColMsg = null;					//!< 現在の色メッセージコールバック
@@ -119,6 +121,9 @@ namespace ReversiWpf
 		{
 			get { return Volatile.Read(ref _mResetPending); }
 		}
+		/// @brief 次に使う設定です。applyNextSetting で使い始めます。
+		/// @fn ReversiSetting mNextSetting
+		public ReversiSetting mNextSetting { get { return _mNextSetting; } set { _mNextSetting = value; } }
 		public ViewMsgDlg viewMsgDlg
 		{
 			get { return _viewMsgDlg; }
@@ -226,6 +231,7 @@ namespace ReversiWpf
 
 			if (this.mReversi.getColorEna(this.mCurColor) == 0) {
 				if (this.mReversi.setMasuSts(this.mCurColor, y, x) == 0) {
+					if (this.mReversi.getGameEndSts() != 0) this.reportResult();
 					if (this.mSetting.mAssist == ReversiConst.DEF_ASSIST_ON) {
 						// *** メッセージ送信 *** //
 						this.execMessage(ReversiConst.LC_MSG_ERASE_INFO_ALL, null);
@@ -348,14 +354,11 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		public void reversiPlayEnd()
 		{
+			this.reportResult();
 			if (this.mGameEndSts == 0) {
 				this.mGameEndSts = 1;
 				int blk = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_BLACK);
 				int whi = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_WHITE);
-				int winner = whi == blk ? 0 : (whi < blk ? ReversiConst.REVERSI_STS_BLACK : ReversiConst.REVERSI_STS_WHITE);
-				int player = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && this.mUndone == 0 ? this.mSetting.mPlayer : 0;
-				// *** 終了アニメの途中でやめても戦績に残るように、先に知らせる *** //
-				if (this._gameResult != null) this._gameResult(winner, player, this.mSetting.mType);
 				if (this.mResetPending != 0) return;
 				this.sendLastMove();
 				var waitTime = this.gameEndAnimExec();					// 終了アニメ実行
@@ -412,6 +415,19 @@ namespace ReversiWpf
 				if (color == ReversiConst.REVERSI_STS_BLACK) this.ViewMsgDlgLocal("", "プレイヤー1はパスです。");
 				else this.ViewMsgDlgLocal("", "プレイヤー2はパスです。");
 			}
+		}
+
+		/// @brief 対局結果を一度だけ通知します。
+		/// @fn void reportResult()
+		private void reportResult()
+		{
+			if (this._resultSent != 0) return;
+			this._resultSent = 1;
+			int blk = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_BLACK);
+			int whi = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_WHITE);
+			int winner = whi == blk ? 0 : (whi < blk ? ReversiConst.REVERSI_STS_BLACK : ReversiConst.REVERSI_STS_WHITE);
+			int player = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && this.mUndone == 0 ? this.mSetting.mPlayer : 0;
+			if (this._gameResult != null) this._gameResult(winner, player, this.mSetting.mType);
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -559,6 +575,7 @@ namespace ReversiWpf
 
 						if (this.mResetPending != 0) return update;
 						if (this.mReversi.setMasuSts(color, setY, setX) == 0) {
+							if (this.mReversi.getGameEndSts() != 0) this.reportResult();
 							this.sendDrawMsg(setY, setX);							// 描画
 							this.sendLastMove();
 							update = 1;
@@ -579,7 +596,7 @@ namespace ReversiWpf
 			return update;
 		}
 
-		/// @brief 試し打ちで手を選びます。
+		/// @brief 先読みで手を選びます。
 		/// @fn int searchMove(int color)
 		private int searchMove(int color)
 		{
@@ -593,7 +610,7 @@ namespace ReversiWpf
 			}
 			// *** 新しい対局が待っていれば、途中でやめる *** //
 			var search = new ReversiSearch(stones, size, this.r, () => this.mResetPending != 0);
-			return search.best(moves, color, ReversiSearch.budget(this.mSetting.mType));
+			return search.best(moves, color, ReversiSearch.budget(this.mSetting.mType, size));
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -682,7 +699,7 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		public int movesToKeep()
 		{
-			if (this.mGameEndSts != 0) return -1;
+			if (this.mGameEndSts != 0 || this._resultSent != 0) return -1;
 			int count = this.mReversi.getHistoryCnt();
 			if (count == 0) return -1;
 			if (this.mSetting.mMode == ReversiConst.DEF_MODE_TWO) return count - 1;
@@ -710,7 +727,7 @@ namespace ReversiWpf
 		/// @fn ReversiSave getSave()
 		public ReversiSave getSave()
 		{
-			if (this.mGameEndSts != 0 || this.mReversi.getHistoryCnt() == 0) return null;
+			if (this.mGameEndSts != 0 || this._resultSent != 0 || this.mReversi.getHistoryCnt() == 0) return null;
 			return new ReversiSave {
 				mMode = this.mSetting.mMode,
 				mType = this.mSetting.mType,
@@ -754,6 +771,7 @@ namespace ReversiWpf
 				this.mUndone = save.mUndone;
 				this.mPassEnaB = this.mPassEnaW = 0;
 				this.mGameEndSts = 0;
+				this._resultSent = 0;
 				this.mPlayLock = 1;
 				try {
 					this.drawUpdateForcibly(cpuTurn ? ReversiConst.DEF_ASSIST_OFF : this.mSetting.mAssist);
@@ -785,14 +803,24 @@ namespace ReversiWpf
 			return mode == this.mSetting.mMode && type == this.mSetting.mType && player == this.mSetting.mPlayer && size == this.mSetting.mMasuCnt;
 		}
 
-		/// @brief 対局設定を変更して盤面を再描画します。
-		/// @fn void changeSetting(ReversiSetting setting)
-		public void changeSetting(ReversiSetting setting)
+		/// @brief 次の設定を使い始めます。ルールが変われば新しい対局にし、色や速さだけなら対局を続けます。
+		/// @fn void applyNextSetting()
+		public void applyNextSetting()
 		{
+			// *** 新しい対局にするときだけ、CPUの手番を止める *** //
+			bool restart = !this.canContinue(this.mNextSetting);
+			if (restart) Interlocked.Increment(ref this._mResetPending);
 			lock (this._playLock) {
+				if (restart) Interlocked.Decrement(ref this._mResetPending);
+				// *** 待っている間に選び直していたら、最後の設定を使う *** //
+				ReversiSetting setting = this.mNextSetting;
+				restart = restart || !this.sameRules(setting.mMode, setting.mType, setting.mPlayer, setting.mMasuCnt);
 				this.mSetting = setting;
-				this.setIntervals();
-				this.drawUpdateForcibly(this.mSetting.mAssist);
+				if (restart) this.resetMain();
+				else {
+					this.setIntervals();
+					this.drawUpdateForcibly(this.mSetting.mAssist);
+				}
 			}
 		}
 
@@ -866,41 +894,15 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		public void reset()
 		{
-			this.resetWithSetting(null, false);
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
-		///	@brief				設定を指定してリセット
-		///	@fn					void reset(ReversiSetting setting)
-		///	@param[in]		ReversiSetting setting	新しい設定
-		///	@return				ありません
-		///
-		////////////////////////////////////////////////////////////////////////////////
-		public void reset(ReversiSetting setting)
-		{
-			this.resetWithSetting(setting, true);
-		}
-
-		////////////////////////////////////////////////////////////////////////////////
-		///	@brief				設定を反映してリセット
-		///	@fn					void resetWithSetting(ReversiSetting setting, bool updateSetting)
-		///	@param[in]		ReversiSetting setting	新しい設定
-		///	@param[in]		bool updateSetting	設定更新フラグ
-		///	@return				ありません
-		///
-		////////////////////////////////////////////////////////////////////////////////
-		private void resetWithSetting(ReversiSetting setting, bool updateSetting)
-		{
 			Interlocked.Increment(ref this._mResetPending);
 			lock (this._playLock) {
 				Interlocked.Decrement(ref this._mResetPending);
-				if (updateSetting) this.mSetting = setting;
 				this.resetMain();
 			}
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
-		///	@brief				リセット本体
+		///	@brief			リセット本体
 		///	@fn					void resetMain()
 		///	@return				ありません
 		///
@@ -930,6 +932,7 @@ namespace ReversiWpf
 
 			this.mPlayLock = 1;
 			this.mGameEndSts = 0;
+			this._resultSent = 0;
 
 			this.drawUpdateForcibly(this.mSetting.mAssist);
 			this.sendMoves();

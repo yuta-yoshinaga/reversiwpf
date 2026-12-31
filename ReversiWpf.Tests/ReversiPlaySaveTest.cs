@@ -200,6 +200,75 @@ namespace ReversiWpf.Tests
 			Assert.Equal(!newGameWaits, animated);
 		}
 
+		/// <summary>The window may close while the last move is drawn, so the result must not wait for that.</summary>
+		[Theory]
+		[InlineData(1)]
+		[InlineData(2)] // the CPU makes the last move
+		public void TheLastMoveReportsItsResultBeforeItIsDrawn(int player)
+		{
+			var play = Game(AgainstCpu, player);
+			for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) play.mReversi.setMasuStsForcibly(0, y, x);
+			play.mReversi.setMasuStsForcibly(1, 0, 0);
+			play.mReversi.setMasuStsForcibly(2, 0, 1);
+			play.mReversi.AnalysisReversi(0, 0);
+			var results = new List<(int, int, int)>();
+			var early = 0;
+			var savable = 0;
+			play.gameResult = (winner, human, level) => { results.Add((winner, human, level)); if (play.getSave() != null) savable++; };
+			play.drawSingle = (y, x, sts, bk, text) => { if (results.Count == 0) early++; };
+			play.moves = (text, canUndo) => { if (canUndo || play.getSave() != null) savable++; };
+
+			if (player == 1) play.reversiPlay(0, 2);
+			else play.reversiPlaySub(1, 1);
+
+			Assert.Equal(new[] { (1, player, 0) }, results);
+			Assert.Equal(0, early);
+			Assert.Equal(0, savable);
+			Assert.Equal(1, play.mGameEndSts);
+			play.reset(); // the next game counts again
+			Assert.Single(results);
+			play.reversiPlayEnd();
+			Assert.Equal(2, results.Count);
+		}
+
+		/// <summary>The settings are changed twice during one turn of the CPU.</summary>
+		[Theory]
+		[InlineData(6, 10)]
+		[InlineData(8, 6)]
+		[InlineData(6, 8)] // back to the rules of the game that is still played
+		public void TheNewestSettingsWin(int firstSize, int secondSize)
+		{
+			var play = Game(AgainstCpu);
+			var player = Thread.CurrentThread;
+			var first = play.mSetting.Clone();
+			first.mMasuCnt = firstSize;
+			first.mGameSpd = 1;
+			var second = play.mSetting.Clone();
+			second.mMasuCnt = secondSize;
+			second.mGameSpd = 2;
+			var tasks = new List<Thread>();
+			play.drawSingle = (y, x, sts, bk, text) =>
+			{
+				if (tasks.Count != 0 || Thread.CurrentThread != player) return;
+				play.mNextSetting = first;
+				play.mNextSetting = second;
+				for (var i = 0; i < 2; i++) tasks.Add(new Thread(play.applyNextSetting));
+				tasks.ForEach(t => t.Start());
+				Thread.Sleep(50); // let both wait for the turn; the result must be the same without it
+			};
+
+			play.reversiPlay(3, 5);
+			tasks.ForEach(t => Assert.True(t.Join(20000)));
+
+			Assert.Same(second, play.mSetting);
+			Assert.Equal(1000, play.mSetting.mPlayCpuInterVal);
+			Assert.NotEqual(0, play.mReversi.getMasuSts(secondSize / 2, secondSize / 2));
+			Assert.Equal(-1, play.mReversi.getMasuSts(secondSize, 0));
+			Assert.Equal(secondSize != 8, play.mReversi.getHistoryCnt() == 0);
+			Assert.Equal(0, play.mPlayLock);
+			Assert.Equal(0, play.mResetPending);
+		}
+
 		[Fact]
 		public void OnlyAChangeOfTheRulesStartsANewGame()
 		{
@@ -235,7 +304,8 @@ namespace ReversiWpf.Tests
 			var drawn = 0;
 			play.drawSingle = (y, x, sts, bk, text) => drawn++;
 
-			play.changeSetting(setting);
+			play.mNextSetting = setting;
+			play.applyNextSetting();
 
 			Assert.Same(setting, play.mSetting);
 			Assert.Equal(1000, play.mSetting.mPlayCpuInterVal);
