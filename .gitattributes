@@ -61,3 +61,10 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+# Bash cannot run scripts with CRLF, and the shared hooks are compared byte for byte.
+*.sh        text eol=lf
+*.py        text eol=lf
+/.claude/** text eol=lf
+/.agents/** text eol=lf
+/scripts/** text eol=lf
