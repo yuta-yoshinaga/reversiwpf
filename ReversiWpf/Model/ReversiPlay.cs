@@ -19,6 +19,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace ReversiWpf
 {
@@ -46,6 +47,8 @@ namespace ReversiWpf
 		private int _mPassEnaW = 0;								//!< 白のパス有効フラグ
 		private int _mGameEndSts = 0;							//!< ゲーム終了ステータス
 		private int _mPlayLock = 0;								//!< プレイロック
+		private readonly object _playLock = new object();			//!< プレイとリセットの排他ロック
+		private int _mResetPending = 0;							//!< リセット待機フラグ
 		private ViewMsgDlg _viewMsgDlg = null;					//!< メッセージコールバック
 		private DrawSingle _drawSingle = null;					//!< 描画コールバック
 		private CurColMsg _curColMsg = null;					//!< 現在の色メッセージコールバック
@@ -98,6 +101,10 @@ namespace ReversiWpf
 		{
 			get { return _mPlayLock; }
 			set { _mPlayLock = value; }
+		}
+		public int mResetPending
+		{
+			get { return Volatile.Read(ref _mResetPending); }
 		}
 		public ViewMsgDlg viewMsgDlg
 		{
@@ -166,13 +173,31 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		public void reversiPlay(int y, int x)
 		{
+			if (this.mPlayLock == 1 || !Monitor.TryEnter(this._playLock, 0)) return;
+			try {
+				this.mPlayLock = 1;
+				this.reversiPlayMain(y, x);
+			} finally {
+				this.mPlayLock = 0;
+				Monitor.Exit(this._playLock);
+			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief				リバーシプレイ本体
+		///	@fn					void reversiPlayMain(int y, int x)
+		///	@param[in]		int y			Y座標
+		///	@param[in]		int x			X座標
+		///	@return				ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void reversiPlayMain(int y, int x)
+		{
 			int update = 0;
 			int cpuEna = 0;
 			int tmpCol = this.mCurColor;
 			int pass = 0;
 
-			if(this.mPlayLock == 1) return;
-			this.mPlayLock = 1;
 			if (this.mReversi.getColorEna(this.mCurColor) == 0) {
 				if (this.mReversi.setMasuSts(this.mCurColor, y, x) == 0) {
 					if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) this.mReversi.AnalysisReversi(this.mPassEnaB, this.mPassEnaW);
@@ -182,6 +207,7 @@ namespace ReversiWpf
 					}
 					this.sendDrawMsg(y, x);												// 描画
 					this.drawUpdate(ReversiConst.DEF_ASSIST_OFF);						// その他コマ描画
+					if (this.mResetPending != 0) return;
 					if (this.mReversi.getGameEndSts() == 0) {
 						if (tmpCol == ReversiConst.REVERSI_STS_BLACK) tmpCol = ReversiConst.REVERSI_STS_WHITE;
 						else tmpCol = ReversiConst.REVERSI_STS_BLACK;
@@ -240,11 +266,9 @@ namespace ReversiWpf
 				if (cpuEna == 1) {
 					waitTime = this.mSetting.mPlayCpuInterVal;
 				}
-				System.Threading.Thread.Sleep(waitTime);
+				this.waitOrReset(waitTime);
+				if (this.mResetPending != 0) return;
 				this.reversiPlaySub(cpuEna, tmpCol);
-				this.mPlayLock = 0;
-			}else{
-				this.mPlayLock = 0;
 			}
 		}
 
@@ -263,6 +287,7 @@ namespace ReversiWpf
 			int ret;
 			for (; ;) {
 				ret = this.reversiPlayCpu(tmpCol, cpuEna);
+				if (this.mResetPending != 0) return;
 				cpuEna = 0;
 				if (ret == 1) {
 					if (this.mReversi.getGameEndSts() == 0) {
@@ -293,8 +318,10 @@ namespace ReversiWpf
 			if (this.mGameEndSts == 0) {
 				this.mGameEndSts = 1;
 				var waitTime = this.gameEndAnimExec();					// 終了アニメ実行
+				if (this.mResetPending != 0) return;
 				this.mPlayLock = 1;		
-				System.Threading.Thread.Sleep(waitTime);
+				this.waitOrReset(waitTime);
+				if (this.mResetPending != 0) return;
 				// *** ゲーム終了メッセージ *** //
 				string tmpMsg1, tmpMsg2, msgStr;
 				int blk, whi;
@@ -599,6 +626,7 @@ namespace ReversiWpf
 			}
 			if (update == 1) {
 				this.drawUpdate(ReversiConst.DEF_ASSIST_OFF);
+				if (this.mResetPending != 0) return update;
 				if (this.mSetting.mAssist == ReversiConst.DEF_ASSIST_ON) {
 					// *** メッセージ送信 *** //
 					this.execMessage(ReversiConst.LC_MSG_DRAW_INFO_ALL, null);
@@ -630,7 +658,8 @@ namespace ReversiWpf
 			for (var i = 0; i < this.mSetting.mMasuCnt; i++) {
 				for (var j = 0; j < this.mSetting.mMasuCnt; j++) {
 					if(this.mReversi.getMasuSts(i,j) != this.mReversi.getMasuStsOld(i,j)){
-						System.Threading.Thread.Sleep(waitTime);
+						this.waitOrReset(waitTime);
+						if (this.mResetPending != 0) return;
 						this.sendDrawMsg(i, j);
 					}
 				}
@@ -677,6 +706,47 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		public void reset()
 		{
+			this.resetWithSetting(null, false);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief				設定を指定してリセット
+		///	@fn					void reset(ReversiSetting setting)
+		///	@param[in]		ReversiSetting setting	新しい設定
+		///	@return				ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		public void reset(ReversiSetting setting)
+		{
+			this.resetWithSetting(setting, true);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief				設定を反映してリセット
+		///	@fn					void resetWithSetting(ReversiSetting setting, bool updateSetting)
+		///	@param[in]		ReversiSetting setting	新しい設定
+		///	@param[in]		bool updateSetting	設定更新フラグ
+		///	@return				ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void resetWithSetting(ReversiSetting setting, bool updateSetting)
+		{
+			Interlocked.Increment(ref this._mResetPending);
+			lock (this._playLock) {
+				Interlocked.Decrement(ref this._mResetPending);
+				if (updateSetting) this.mSetting = setting;
+				this.resetMain();
+			}
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
+		///	@brief				リセット本体
+		///	@fn					void resetMain()
+		///	@return				ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void resetMain()
+		{
 			this.mPassEnaB = 0;
 			this.mPassEnaW = 0;
 			if (this.mSetting.mGameSpd == ReversiConst.DEF_GAME_SPD_FAST) {
@@ -718,6 +788,18 @@ namespace ReversiWpf
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
+		///	@brief				リセット待ちまたは時間待ち
+		///	@fn					void waitOrReset(int msec)
+		///	@param[in]		int msec		待機時間
+		///	@return				ありません
+		///
+		////////////////////////////////////////////////////////////////////////////////
+		private void waitOrReset(int msec)
+		{
+			SpinWait.SpinUntil(() => this.mResetPending != 0, msec);
+		}
+
+		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			ゲーム終了アニメーション
 		///	@fn				int gameEndAnimExec()
 		///	@return			ウェイト時間
@@ -740,7 +822,8 @@ namespace ReversiWpf
 				// *** メッセージ送信 *** //
 				this.execMessage(ReversiConst.LC_MSG_CUR_STS_ERASE, null);
 
-				System.Threading.Thread.Sleep(this.mSetting.mEndInterVal);
+				this.waitOrReset(this.mSetting.mEndInterVal);
+				if (this.mResetPending != 0) return ret;
 				// *** マス消去 *** //
 				for (var i = 0; i < this.mSetting.mMasuCnt; i++) {
 					for (var j = 0; j < this.mSetting.mMasuCnt; j++) {
@@ -758,6 +841,7 @@ namespace ReversiWpf
 				wEnd = 0;
 				for (var i = 0; i < this.mSetting.mMasuCnt; i++) {
 					for (var j = 0; j < this.mSetting.mMasuCnt; j++) {
+						if (this.mResetPending != 0) return ret;
 						if (bCnt2 < bCnt) {
 							bCnt2++;
 							this.mReversi.setMasuStsForcibly(ReversiConst.REVERSI_STS_BLACK, i, j);
@@ -765,6 +849,7 @@ namespace ReversiWpf
 						} else {
 							bEnd = 1;
 						}
+						if (this.mResetPending != 0) return ret;
 						if (wCnt2 < wCnt) {
 							wCnt2++;
 							this.mReversi.setMasuStsForcibly(ReversiConst.REVERSI_STS_WHITE, (this.mSetting.mMasuCnt - 1) - i, (this.mSetting.mMasuCnt - 1) - j);
@@ -772,10 +857,12 @@ namespace ReversiWpf
 						} else {
 							wEnd = 1;
 						}
+						if (this.mResetPending != 0) return ret;
 						if (bEnd == 1 && wEnd == 1) {
 							break;
 						}else{
-							System.Threading.Thread.Sleep(this.mSetting.mEndDrawInterVal);
+							this.waitOrReset(this.mSetting.mEndDrawInterVal);
+							if (this.mResetPending != 0) return ret;
 						}
 					}
 				}
