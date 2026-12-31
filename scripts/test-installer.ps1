@@ -56,6 +56,9 @@ Assert ((Get-Item $Installer).VersionInfo.FileVersion.Trim() -in $Version, "$Ver
 
 Run $Previous 'install.log'
 AssertInstalled $PreviousVersion
+# Both installers hold the same files, so break the installed ones to see that the update replaces them.
+Set-Content $exe 'old'
+Set-Content "$exe.config" 'old'
 Run $Installer 'update.log'
 AssertInstalled $Version
 
