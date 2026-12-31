@@ -31,7 +31,6 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 - The distributable app is built from the old-style `ReversiWpf/ReversiWpf.csproj` with Windows MSBuild. `tools/WpfBuildCheck/WpfBuildCheck.csproj` compiles the same source for `net461` as a verification check; its output is not distributed. Register every new `.cs` and `.xaml` file in the old-style project file; `.claude/hooks/project-files.test.sh` checks registrations.
 - Do not build `ReversiWpf.sln` with `dotnet`; it includes `Setup.vdproj`. The xUnit test project is `ReversiWpf.Tests/` and is intentionally separate from the solution.
 - Files listed in `.claude/hooks/shared-hooks.manifest` are shared copies from go_trumpcards at the revision in `scripts/shared-hooks.conf`. Update their source there first, then use `bash scripts/shared-hooks.sh sync <commit>` with a commit from its `develop`; CI checks for differences. `csharp-build-guard.sh` is specific to this repository.
-- `docs/` contains outdated generated output, is not used for publication, must not be edited by hand, and is planned for deletion.
 
 ## Testing
 
