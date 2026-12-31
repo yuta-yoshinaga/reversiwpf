@@ -640,7 +640,10 @@ namespace ReversiWpf
 		/// @fn void HideMovesFocus()
 		private void HideMovesFocus()
 		{
-			if (this.textBoxMoves.IsKeyboardFocusWithin) Keyboard.Focus(this);
+			if (!this.textBoxMoves.IsKeyboardFocusWithin) return;
+			// *** 覚えている棋譜欄へフォーカスが戻らないように、先に忘れさせる *** //
+			FocusManager.SetFocusedElement(this, null);
+			Keyboard.Focus(this);
 		}
 
 		/// @brief 指定したマスを非同期で打ちます。
