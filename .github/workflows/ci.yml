@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+    branches: [develop, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  hook-tests:
+    name: Hook Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the shared hooks
+        run: scripts/shared-hooks.sh check
+      - name: Run hook tests
+        run: bash scripts/hooks-test.sh
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build with warnings as errors
+        run: bash scripts/lint.sh
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run tests
+        run: bash scripts/test.sh
+
+  windows-build:
+    name: Windows Build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore .NET Framework 4.6.1 reference assemblies
+        shell: pwsh
+        run: |
+          dotnet restore tools/WpfBuildCheck/WpfBuildCheck.csproj
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $referenceRoot = Join-Path $env:USERPROFILE '.nuget\packages\microsoft.netframework.referenceassemblies.net461'
+          $versions = @(Get-ChildItem -LiteralPath $referenceRoot -Directory)
+          if ($versions.Count -ne 1) { throw "Expected exactly one net461 reference assemblies version, found $($versions.Count)." }
+          $env:NET461_REFERENCE_BUILD = Join-Path $versions[0].FullName 'build'
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "NET461_REFERENCE_BUILD=$env:NET461_REFERENCE_BUILD"
+          if (-not (Test-Path -LiteralPath $env:NET461_REFERENCE_BUILD)) { throw "Reference assemblies build directory not found: $env:NET461_REFERENCE_BUILD" }
+      - name: Build the shipping WPF project
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not $msbuild) { throw 'MSBuild.exe was not found by vswhere.' }
+          & $msbuild 'ReversiWpf\ReversiWpf.csproj' '-p:Configuration=Release' "-p:TargetFrameworkRootPath=$env:NET461_REFERENCE_BUILD" -warnaserror
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Test-Path -LiteralPath 'ReversiWpf\bin\Release\ReversiWpf.exe')) { throw 'The shipping WPF executable was not produced.' }
