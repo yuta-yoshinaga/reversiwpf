@@ -1,0 +1,71 @@
+# ReversiWpf
+
+## Overview
+
+ReversiWpf is a two-player (black and white) Reversi WPF application targeting .NET Framework 4.6.1. The default board is 8x8. The UI runs on Windows only.
+
+## Required tools
+
+- Docker or a host .NET SDK 10. `scripts/dotnet.sh` selects the host SDK when available and otherwise uses Docker.
+- Bash, Python 3, jq, and git.
+- Running the app and building `Setup/Setup.vdproj` require Windows and Visual Studio.
+
+## Commands
+
+```sh
+bash scripts/lint.sh
+bash scripts/test.sh
+bash scripts/test.sh --filter FullyQualifiedName~SomeTestName
+bash .claude/skills/coverage-gate/scripts/coverage-gate.sh
+bash scripts/hooks-test.sh
+bash scripts/shared-hooks.sh check # requires network access
+bash .claude/receipt-check.sh
+```
+
+Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet packages and can take several minutes, longer than the 180 seconds that `csharp-build-guard.sh` gets before a commit.
+
+## Architecture
+
+- `ReversiWpf/Model/` contains UI-independent game logic. `MyReversi` manages the board and rules, `ReversiPlay` manages turns and CPU play, and `ReversiSetting`, `ReversiConst`, `HslColor`, and related classes hold settings and game data.
+- `MainWindow` and `SettingWindow` provide the WPF UI. `ReversiPlay` reports UI updates through its callback delegates.
+- The distributable app is built from the old-style `ReversiWpf/ReversiWpf.csproj` with Windows MSBuild. `tools/WpfBuildCheck/WpfBuildCheck.csproj` compiles the same source for `net461` as a verification check; its output is not distributed. Register every new `.cs` and `.xaml` file in the old-style project file; `.claude/hooks/project-files.test.sh` checks registrations.
+- Do not build `ReversiWpf.sln` with `dotnet`; it includes `Setup.vdproj`. The xUnit test project is `ReversiWpf.Tests/` and is intentionally separate from the solution.
+- Files listed in `.claude/hooks/shared-hooks.manifest` are shared copies from go_trumpcards at the revision in `scripts/shared-hooks.conf`. Update their source there first, then use `bash scripts/shared-hooks.sh sync <commit>` with a commit from its `develop`; CI checks for differences. `csharp-build-guard.sh` is specific to this repository.
+
+## Testing
+
+Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They cover Model only; the UI is not tested. Avoid random CPU moves and assumptions about the opening move when the player is white. Arrange boards directly with helpers such as `setMasuStsForcibly`, or compare against values calculated by hand. When using `ReversiPlay`, set `mMode=1` (no CPU) and `mGameSpd=0` (no delay) in its `ReversiSetting`; after `reset()`, set `mPlayLock=0`. The coverage gate requires 80% of changed executable lines in changed `Model` files.
+
+## CI
+
+- `ci.yml` has four jobs: Hook Tests, Lint, Tests, and Windows App. Windows App builds the shippable `ReversiWpf.csproj` with `scripts/build-app.ps1`; `scripts/smoke-app.ps1` checks only that its window opens. Its `app` artifact is retained for 14 days. `scripts/lint.sh` compiles the same sources on Linux as a stand-in. If a job name changes, update the required job names in `.claude/skills/land-pr/scripts/merge-gate.sh` too.
+
+## Git workflow
+
+- `develop` is the default branch and the target for pull requests.
+- `develop` and `master` require the four jobs of `ci.yml` and the two CodeQL checks (`Analyze (csharp, none)` and `CodeQL`) to pass. When a job is renamed, change the required checks in the branch protection too. Administrators can bypass them; do not do that without an explicit instruction. `develop` also requires Build API Docs; do not require it on `master` because it does not run for pull requests targeting `master`.
+- GitHub disables a workflow with a schedule after a long time without activity. When the CodeQL checks are missing on a pull request, run `gh workflow enable codeql-analysis.yml` and push again.
+- Pushes and pull request merges require an explicit instruction from the user in that session.
+- A push to `master` creates a version tag without a `v` prefix and a GitHub Release (`.github/workflows/release-tag.yml`). The release carries the zip made by `scripts/package-app.sh`; if the upload fails after the release was created, attach the files by hand with `gh release upload`, because a rerun makes no release. Confirm a merge into `master` separately with the user. No pull request check tries this workflow.
+- `.github/workflows/api-docs.yml` generates API documentation with `Doxygen/Doxyfile.doxy` and publishes it to https://yuta-yoshinaga.github.io/reversiwpf/ on every push to `develop`; pull requests only generate it. Existing comments have many deficiencies, so warnings do not fail the build, but add explanations to new members. Do not commit `Doxygen/html/`.
+- Commit hooks run `scripts/lint.sh` when C#, XAML, or project files change.
+
+## Commit message format
+
+Use Conventional Commits: `<type>[optional scope]: <description>`. Use a lowercase imperative description without a trailing period. Common types are `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, and `chore`. Mark breaking changes with `!` or a `BREAKING CHANGE:` footer. The hooks refuse `git add -A` and `git commit -a`: add the files with `git add <file>` first.
+
+## Core principles
+
+- Find the root cause and keep changes focused.
+- Add or update a unit test with implementation changes.
+- Keep tests deterministic and failures clear.
+- Preserve encoding, byte order marks, line endings, tabs, and spacing in legacy files.
+
+## Skill routing
+
+- Coverage analysis and improvement: `.claude/skills/coverage-gate/SKILL.md`.
+- Preparing and landing a pull request: `.claude/skills/land-pr/SKILL.md`. Merge only after an explicit instruction in the current session.
+- Demonstrating that a test catches a regression: `.claude/skills/mutation-proof/SKILL.md`.
+- Reviewing tests for assertions that pass without checking behavior: `vacuous-test-hunter` agent.
+- Repository acceptance check: run `.claude/receipt-check.sh` directly. `dele-receipt` checks only Go and the frontend, so it can report OK with broken C# and is not a substitute.
+- C# development rules: `.claude/rules/csharp.md`.
