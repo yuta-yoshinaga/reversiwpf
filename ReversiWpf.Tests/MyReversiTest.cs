@@ -70,6 +70,20 @@ namespace ReversiWpf.Tests
 		}
 
 		[Fact]
+		public void ResetClearsAStartedGame()
+		{
+			var board = NewBoard();
+			board.setMasuSts(Black, 3, 5);
+
+			board.reset();
+
+			AssertBoard(board, InitialBoard);
+			Assert.Equal(2, board.getBetCnt(Black));
+			Assert.Equal(2, board.getBetCnt(White));
+			Assert.Equal(0, board.getHistoryCnt());
+		}
+
+		[Fact]
 		public void BlackHasExactlyFourOpeningMoves()
 		{
 			var board = NewBoard();

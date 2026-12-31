@@ -38,10 +38,15 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 
 Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They cover Model only; the UI is not tested. Avoid random CPU moves and assumptions about the opening move when the player is white. Arrange boards directly with helpers such as `setMasuStsForcibly`, or compare against values calculated by hand. When using `ReversiPlay`, set `mMode=1` (no CPU) and `mGameSpd=0` (no delay) in its `ReversiSetting`; after `reset()`, set `mPlayLock=0`. The coverage gate requires 80% of changed executable lines in changed `Model` files.
 
+## CI
+
+- `ci.yml` has four jobs: Hook Tests, Lint, Tests, and Windows Build. Only Windows Build builds the shippable `ReversiWpf.csproj`; `scripts/lint.sh` is the Linux substitute. If a job name changes, update the required job names in `.claude/skills/land-pr/scripts/merge-gate.sh` too.
+
 ## Git workflow
 
 - `develop` is the default branch and the target for pull requests.
 - Pushes and pull request merges require an explicit instruction from the user in that session.
+- Commit hooks run `scripts/lint.sh` when C#, XAML, or project files change.
 
 ## Commit message format
 
@@ -60,5 +65,5 @@ Use Conventional Commits: `<type>[optional scope]: <description>`. Use a lowerca
 - Preparing and landing a pull request: `.claude/skills/land-pr/SKILL.md`. Merge only after an explicit instruction in the current session.
 - Demonstrating that a test catches a regression: `.claude/skills/mutation-proof/SKILL.md`.
 - Reviewing tests for assertions that pass without checking behavior: `vacuous-test-hunter` agent.
-- Repository acceptance check: run `.claude/receipt-check.sh` directly.
+- Repository acceptance check: run `.claude/receipt-check.sh` directly. `dele-receipt` checks only Go and the frontend, so it can report OK with broken C# and is not a substitute.
 - C# development rules: `.claude/rules/csharp.md`.
