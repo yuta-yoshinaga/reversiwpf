@@ -230,7 +230,14 @@ try {
   $dialogCondition = Condition $element::ClassNameProperty '#32770'
   $dialog = Wait-For { $main.FindFirst($tree::Descendants, $dialogCondition) } 'the manual update dialog' 40
   Assert ($dialog.Current.Name -eq '更新') 'manual update dialog is named 更新'
-  $dialogText = ($dialog.FindAll($tree::Descendants, (Condition $element::ControlTypeProperty ([Windows.Automation.ControlType]::Text))) | ForEach-Object { $_.Current.Name }) -join ' '
+  # The dialog can be found before its text is, so read it again until the text is there.
+  $dialogText = ''
+  for ($i = 0; $i -lt 50; $i++) {
+    $dialogText = ($dialog.FindAll($tree::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | '
+    if ($dialogText -match '新しい版|最新の版|確認できませんでした') { break }
+    Start-Sleep -Milliseconds 200
+  }
+  Save-Picture 'update-result'
   Assert ($dialogText -match '新しい版|最新の版|確認できませんでした') "update dialog reports: $dialogText"
   Write-Host "update result: $dialogText"
   $noButton = $dialog.FindFirst($tree::Descendants, (Condition $element::AutomationIdProperty '7'))
