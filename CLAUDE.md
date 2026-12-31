@@ -31,7 +31,7 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 - The distributable app is built from the old-style `ReversiWpf/ReversiWpf.csproj` with Windows MSBuild. `tools/WpfBuildCheck/WpfBuildCheck.csproj` compiles the same source for `net461` as a verification check; its output is not distributed. Register every new `.cs` and `.xaml` file in the old-style project file; `.claude/hooks/project-files.test.sh` checks registrations.
 - Do not build `ReversiWpf.sln` with `dotnet`; it includes `Setup.vdproj`. The xUnit test project is `ReversiWpf.Tests/` and is intentionally separate from the solution.
 - Files listed in `.claude/hooks/shared-hooks.manifest` are shared copies from go_trumpcards at the revision in `scripts/shared-hooks.conf`. Update their source there first, then use `bash scripts/shared-hooks.sh sync <commit>` with a commit from its `develop`; CI checks for differences. `csharp-build-guard.sh` is specific to this repository.
-- `docs/` contains generated Doxygen output; do not edit it by hand. GitHub Pages publishes `/docs` from `master`.
+- `docs/` contains outdated generated output, is not used for publication, must not be edited by hand, and is planned for deletion.
 
 ## Testing
 
@@ -44,10 +44,11 @@ Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They 
 ## Git workflow
 
 - `develop` is the default branch and the target for pull requests.
-- `develop` and `master` require the four jobs of `ci.yml` and the two CodeQL checks (`Analyze (csharp, none)` and `CodeQL`) to pass. When a job is renamed, change the required checks in the branch protection too. Administrators can bypass them; do not do that without an explicit instruction.
+- `develop` and `master` require the four jobs of `ci.yml` and the two CodeQL checks (`Analyze (csharp, none)` and `CodeQL`) to pass. When a job is renamed, change the required checks in the branch protection too. Administrators can bypass them; do not do that without an explicit instruction. `develop` also requires Build API Docs; do not require it on `master` because it does not run for pull requests targeting `master`.
 - GitHub disables a workflow with a schedule after a long time without activity. When the CodeQL checks are missing on a pull request, run `gh workflow enable codeql-analysis.yml` and push again.
 - Pushes and pull request merges require an explicit instruction from the user in that session.
 - A push to `master` creates a version tag without a `v` prefix and a GitHub Release (`.github/workflows/release-tag.yml`). The release carries the zip made by `scripts/package-app.sh`; if the upload fails after the release was created, attach the files by hand with `gh release upload`, because a rerun makes no release. Confirm a merge into `master` separately with the user. No pull request check tries this workflow.
+- `.github/workflows/api-docs.yml` generates API documentation with `Doxygen/Doxyfile.doxy` and publishes it to https://yuta-yoshinaga.github.io/reversiwpf/ on every push to `develop`; pull requests only generate it. Existing comments have many deficiencies, so warnings do not fail the build, but add explanations to new members. Do not commit `Doxygen/html/`.
 - Commit hooks run `scripts/lint.sh` when C#, XAML, or project files change.
 
 ## Commit message format
