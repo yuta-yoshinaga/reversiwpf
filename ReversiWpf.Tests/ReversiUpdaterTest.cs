@@ -26,6 +26,8 @@ namespace ReversiWpf.Tests
 		private readonly List<string> opened = new List<string>();
 		private readonly List<(string path, string args, byte[] content)> started = new List<(string, string, byte[])>();
 		private readonly Queue<bool> answers = new Queue<bool>();
+		/// <summary>One answer per question whether another copy of the app is open; no more answers mean no.</summary>
+		private readonly Queue<bool> copies = new Queue<bool>();
 		private ReversiUpdateState state = new ReversiUpdateState();
 		private int saves;
 		private int quits;
@@ -64,6 +66,7 @@ namespace ReversiWpf.Tests
 				tell = text => told.Add(text),
 				openPage = url => opened.Add(url),
 				quit = () => quits++,
+				otherCopyOpen = () => copies.Count != 0 && copies.Dequeue(),
 				load = () => state,
 				save = s => { state = s; saves++; },
 				now = () => Now
@@ -103,6 +106,33 @@ namespace ReversiWpf.Tests
 		public void VersionsAreComparedAsNumbers(string current, string tag, bool newer)
 		{
 			Assert.Equal(newer, ReversiUpdater.isNewer(tag, current));
+		}
+
+		[Theory]
+		[InlineData(true, false, 1)] // found before the download
+		[InlineData(false, true, 2)] // opened during the download
+		public void TheAppStaysOpenWhileAnotherCopyWouldBlockTheInstaller(bool before, bool after, int requests)
+		{
+			copies.Enqueue(before);
+			copies.Enqueue(after);
+			answers.Enqueue(true);
+			answers.Enqueue(true);
+			var updater = New();
+
+			updater.check(true);
+
+			Assert.Equal(requests, urls.Count);
+			Assert.Empty(started);
+			Assert.Empty(opened);
+			Assert.Equal(0, quits);
+			Assert.Single(questions);
+			Assert.Equal("アプリがほかにも開いています。このままでは更新できません。\n\nほかのウィンドウを閉じてから、設定の「今すぐ確認」で更新してください。", Assert.Single(told));
+
+			// It works after the other copy is closed.
+			copies.Clear();
+			updater.check(true);
+			Assert.Single(started);
+			Assert.Equal(1, quits);
 		}
 
 		[Theory]

@@ -141,12 +141,45 @@ namespace ReversiWpf
 			updater.start = (path, args) => Process.Start(new ProcessStartInfo(path, args) { UseShellExecute = false });
 			updater.ask = this.askUpdate;
 			updater.tell = this.tellUpdate;
+			updater.otherCopyOpen = this.isOtherCopyOpen;
 			updater.openPage = url => Process.Start(url);
 			updater.quit = () => Dispatcher.Invoke(() => Application.Current.Shutdown());
 			updater.load = () => this.LoadXmlFile<ReversiUpdateState>(this.GetDataPath("Update.xml"));
 			updater.save = value => this.SaveXmlFile(this.GetDataPath("Update.xml"), value);
 			updater.now = () => DateTime.UtcNow;
 			return updater;
+		}
+
+		/// @brief 同じ実行ファイルの別プロセスが起動中か確認します。
+		/// @fn bool isOtherCopyOpen()
+		/// @return 別の実行ファイルが起動中なら true
+		private bool isOtherCopyOpen()
+		{
+			string exePath;
+			int currentId;
+			try
+			{
+				exePath = Assembly.GetExecutingAssembly().Location;
+				using (var current = Process.GetCurrentProcess()) currentId = current.Id;
+			}
+			catch { return false; }
+			var processName = System.IO.Path.GetFileNameWithoutExtension(exePath);
+			Process[] processes;
+			try { processes = Process.GetProcessesByName(processName); }
+			catch { return false; }
+			var found = false;
+			foreach (var process in processes)
+			{
+				using (process)
+				{
+					try
+					{
+						if (process.Id != currentId && string.Equals(process.MainModule.FileName, exePath, StringComparison.OrdinalIgnoreCase)) found = true;
+					}
+					catch { }
+				}
+			}
+			return found;
 		}
 
 		/// @brief リリース情報を取得します。

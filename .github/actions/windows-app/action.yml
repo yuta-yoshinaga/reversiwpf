@@ -6,6 +6,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # Exercise the current-version dialog in pull requests too.
+    - name: Build newest-version app
+      shell: pwsh
+      run: ./scripts/build-app.ps1 -OutDir artifacts/app-newest -Version 99.0.0
+    - name: Check newest-version dialog
+      shell: pwsh
+      run: ./scripts/try-window.ps1 artifacts/app-newest/ReversiWpf.exe -OutDir artifacts/screen/newest
     - name: Build the app
       shell: pwsh
       env:
