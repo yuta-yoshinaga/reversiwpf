@@ -543,7 +543,7 @@ namespace ReversiWpf
 
 			SettingWindow form = new SettingWindow(this.m_AppSettings.Clone());
 			form.Owner = this;
-			form.ShowDialog();
+			if (form.ShowDialog() != true) return;
 
 			this.m_AppSettings = form.mSetting;
 			SaveSettingXml(setPath,ref this.m_AppSettings);
