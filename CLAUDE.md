@@ -36,9 +36,18 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 
 Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They cover Model only; the UI is not tested. Avoid random CPU moves and assumptions about the opening move when the player is white. Arrange boards directly with helpers such as `setMasuStsForcibly`, or compare against values calculated by hand. When using `ReversiPlay`, set `mMode=1` (no CPU) and `mGameSpd=0` (no delay) in its `ReversiSetting`; after `reset()`, set `mPlayLock=0`. The coverage gate requires 80% of changed executable lines in changed `Model` files.
 
+## Self-review checklist
+
+1. Run `bash scripts/lint.sh` and `bash scripts/test.sh` for C# or XAML changes.
+2. Run the coverage gate for changes in `Model/`.
+3. Run `bash scripts/hooks-test.sh` for hook, workflow, or repository instruction changes.
+4. CI only checks that the window opens. Say so when a change to the windows was not tried by hand on Windows.
+5. Review the diff for unintended files, and confirm that documented paths and commands exist.
+
 ## CI
 
 - `ci.yml` has four jobs: Hook Tests, Lint, Tests, and Windows App. Windows App builds the shippable `ReversiWpf.csproj` with `scripts/build-app.ps1`; `scripts/smoke-app.ps1` checks only that its window opens. Its `app` artifact is retained for 14 days. `scripts/lint.sh` compiles the same sources on Linux as a stand-in. If a job name changes, update the required job names in `.claude/skills/land-pr/scripts/merge-gate.sh` too.
+- The default `GITHUB_TOKEN` permission is read-only. A workflow that writes must declare its own `permissions`.
 
 ## Git workflow
 
