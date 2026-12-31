@@ -41,6 +41,9 @@ namespace ReversiWpf
 		/// @brief 棋譜通知
 		/// @fn Moves(string text, bool canUndo)
 		public delegate void Moves(string text, bool canUndo);
+		/// @brief 対局結果通知
+		/// @fn GameResult(int winner, int player, int level)
+		public delegate void GameResult(int winner, int player, int level);
 		#endregion
 
 		#region メンバ変数
@@ -63,6 +66,7 @@ namespace ReversiWpf
 		private int _mUndone = 0;								//!< 待った使用フラグ
 		private LastMove _lastMove = null;							//!< 最後の着手通知コールバック
 		private Moves _moves = null;								//!< 手順通知コールバック
+		private GameResult _gameResult = null;							//!< 対局結果通知コールバック
 		#endregion
 
 		#region プロパティ
@@ -144,6 +148,9 @@ namespace ReversiWpf
 		/// @brief 棋譜通知
 		/// @fn Moves moves
 		public Moves moves { get { return _moves; } set { _moves = value; } }
+		/// @brief 対局結果通知
+		/// @fn GameResult gameResult
+		public GameResult gameResult { get { return _gameResult; } set { _gameResult = value; } }
 		#endregion
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -228,7 +235,10 @@ namespace ReversiWpf
 					this.sendLastMove();
 					if (this.mSetting.mMode == ReversiConst.DEF_MODE_ONE) this.sendMoves();
 					this.drawUpdate(ReversiConst.DEF_ASSIST_OFF);						// その他コマ描画
-					if (this.mResetPending != 0) return;
+					if (this.mResetPending != 0) {
+						if (this.mReversi.getGameEndSts() != 0) this.reversiPlayEnd();
+						return;
+					}
 					if (this.mReversi.getGameEndSts() == 0) {
 						if (tmpCol == ReversiConst.REVERSI_STS_BLACK) tmpCol = ReversiConst.REVERSI_STS_WHITE;
 						else tmpCol = ReversiConst.REVERSI_STS_BLACK;
@@ -308,7 +318,10 @@ namespace ReversiWpf
 			int ret;
 			for (; ;) {
 				ret = this.reversiPlayCpu(tmpCol, cpuEna);
-				if (this.mResetPending != 0) return;
+				if (this.mResetPending != 0) {
+					if (ret == 1 && this.mReversi.getGameEndSts() != 0) this.reversiPlayEnd();
+					return;
+				}
 				cpuEna = 0;
 				if (ret == 1) {
 					if (this.mReversi.getGameEndSts() == 0) {
@@ -338,6 +351,13 @@ namespace ReversiWpf
 		{
 			if (this.mGameEndSts == 0) {
 				this.mGameEndSts = 1;
+				int blk = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_BLACK);
+				int whi = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_WHITE);
+				int winner = whi == blk ? 0 : (whi < blk ? ReversiConst.REVERSI_STS_BLACK : ReversiConst.REVERSI_STS_WHITE);
+				int player = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && this.mUndone == 0 ? this.mSetting.mPlayer : 0;
+				// *** 終了アニメの途中でやめても戦績に残るように、先に知らせる *** //
+				if (this._gameResult != null) this._gameResult(winner, player, this.mSetting.mType);
+				if (this.mResetPending != 0) return;
 				this.sendLastMove();
 				var waitTime = this.gameEndAnimExec();					// 終了アニメ実行
 				if (this.mResetPending != 0) return;
@@ -346,9 +366,6 @@ namespace ReversiWpf
 				if (this.mResetPending != 0) return;
 				// *** ゲーム終了メッセージ *** //
 				string tmpMsg1, tmpMsg2, msgStr;
-				int blk, whi;
-				blk = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_BLACK);
-				whi = this.mReversi.getBetCnt(ReversiConst.REVERSI_STS_WHITE);
 				tmpMsg1 = "プレイヤー1 = " + blk.ToString() + " プレイヤー2 = " + whi.ToString();
 				if (this.mSetting.mMode == ReversiConst.DEF_MODE_ONE) {
 					if (whi == blk) tmpMsg2 = "引き分けです。";
@@ -365,6 +382,7 @@ namespace ReversiWpf
 					else tmpMsg2 = "プレイヤー2の勝ちです。";
 				}
 				msgStr = tmpMsg1 + tmpMsg2;
+				if (this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && this.mUndone != 0) msgStr += "\n待ったを使ったので、戦績には数えません。";
 				this.ViewMsgDlgLocal("ゲーム終了", msgStr);
 
 				if (this.mSetting.mEndAnim == ReversiConst.DEF_END_ANIM_ON) {
@@ -753,6 +771,113 @@ namespace ReversiWpf
 			return -1;
 		}
 
+		/// @brief ゲーム速度に応じた間隔を設定します。
+		/// @fn void setIntervals()
+		private void setIntervals()
+		{
+			if (this.mSetting.mGameSpd == ReversiConst.DEF_GAME_SPD_FAST) {
+				this.mSetting.mPlayDrawInterVal = ReversiConst.DEF_GAME_SPD_FAST_VAL;
+				this.mSetting.mPlayCpuInterVal = ReversiConst.DEF_GAME_SPD_FAST_VAL2;
+			} else if (this.mSetting.mGameSpd == ReversiConst.DEF_GAME_SPD_MID) {
+				this.mSetting.mPlayDrawInterVal = ReversiConst.DEF_GAME_SPD_MID_VAL;
+				this.mSetting.mPlayCpuInterVal = ReversiConst.DEF_GAME_SPD_MID_VAL2;
+			} else {
+				this.mSetting.mPlayDrawInterVal = ReversiConst.DEF_GAME_SPD_SLOW_VAL;
+				this.mSetting.mPlayCpuInterVal = ReversiConst.DEF_GAME_SPD_SLOW_VAL2;
+			}
+		}
+
+		/// @brief 現在の対局を保存用データにします。
+		/// @fn ReversiSave getSave()
+		public ReversiSave getSave()
+		{
+			if (this.mGameEndSts != 0 || this.mReversi.getHistoryCnt() == 0) return null;
+			return new ReversiSave {
+				mMode = this.mSetting.mMode,
+				mType = this.mSetting.mType,
+				mPlayer = this.mSetting.mPlayer,
+				mMasuCnt = this.mSetting.mMasuCnt,
+				mUndone = this.mUndone,
+				mMoves = this.movesText()
+			};
+		}
+
+		/// @brief 保存データから合法な対局を復元します。
+		/// @fn bool restore(ReversiSave save)
+		public bool restore(ReversiSave save)
+		{
+			if (save == null || !this.sameRules(save.mMode, save.mType, save.mPlayer, save.mMasuCnt)) return false;
+			if ((save.mUndone != 0 && save.mUndone != 1) || string.IsNullOrEmpty(save.mMoves)) return false;
+			// *** 壊れた手順で今の盤を変えないように、別の盤で確かめる *** //
+			var check = new MyReversi(ReversiConst.DEF_MASU_CNT_MAX_VAL, ReversiConst.DEF_MASU_CNT_MAX_VAL);
+			if (check.setMasuCnt(this.mSetting.mMasuCnt) != 0) return false;
+			check.reset();
+			int color = ReversiConst.REVERSI_STS_BLACK;
+			foreach (string entry in save.mMoves.Split(' ')) {
+				if (!System.Text.RegularExpressions.Regex.IsMatch(entry, @"\A[12][a-z][1-9][0-9]?\z")) return false;
+				int row = int.Parse(entry.Substring(2));
+				int column = entry[1] - 'a';
+				if (row > this.mSetting.mMasuCnt || column >= this.mSetting.mMasuCnt || check.getGameEndSts() != 0) return false;
+				while (check.getColorEna(color) != 0) color = otherColor(color);
+				if (entry[0] - '0' != color || check.setMasuSts(color, row - 1, column) != 0) return false;
+				color = otherColor(color);
+			}
+			if (check.getGameEndSts() != 0) return false;
+			while (check.getColorEna(color) != 0) color = otherColor(color);
+			// *** CPUの手番で閉じた対局は、CPUが打つところから続ける *** //
+			bool cpuTurn = this.mSetting.mMode == ReversiConst.DEF_MODE_ONE && color != this.mSetting.mPlayer;
+			if (this.mSetting.mType == ReversiConst.DEF_TYPE_HARD) check.AnalysisReversi(0, 0);
+			Interlocked.Increment(ref this._mResetPending);
+			lock (this._playLock) {
+				Interlocked.Decrement(ref this._mResetPending);
+				this.setIntervals();
+				this.mReversi = check;
+				this.mCurColor = cpuTurn ? this.mSetting.mPlayer : color;
+				this.mUndone = save.mUndone;
+				this.mPassEnaB = this.mPassEnaW = 0;
+				this.mGameEndSts = 0;
+				this.mPlayLock = 1;
+				try {
+					this.drawUpdateForcibly(cpuTurn ? ReversiConst.DEF_ASSIST_OFF : this.mSetting.mAssist);
+					if (cpuTurn) this.reversiPlaySub(1, color);
+					if (this.mResetPending == 0) this.sendMoves();
+				} finally { this.mPlayLock = 0; }
+			}
+			return true;
+		}
+
+		/// @brief 現在の対局を設定変更後も続けられるか確認します。
+		/// @fn bool canContinue(ReversiSetting setting)
+		public bool canContinue(ReversiSetting setting)
+		{
+			return setting != null && this.mGameEndSts == 0 && this.sameRules(setting.mMode, setting.mType, setting.mPlayer, setting.mMasuCnt);
+		}
+
+		/// @brief 相手の色を返します。
+		/// @fn int otherColor(int color)
+		private static int otherColor(int color)
+		{
+			return color == ReversiConst.REVERSI_STS_BLACK ? ReversiConst.REVERSI_STS_WHITE : ReversiConst.REVERSI_STS_BLACK;
+		}
+
+		/// @brief 今の対局と同じ条件か確認します。
+		/// @fn bool sameRules(int mode, int type, int player, int size)
+		private bool sameRules(int mode, int type, int player, int size)
+		{
+			return mode == this.mSetting.mMode && type == this.mSetting.mType && player == this.mSetting.mPlayer && size == this.mSetting.mMasuCnt;
+		}
+
+		/// @brief 対局設定を変更して盤面を再描画します。
+		/// @fn void changeSetting(ReversiSetting setting)
+		public void changeSetting(ReversiSetting setting)
+		{
+			lock (this._playLock) {
+				this.mSetting = setting;
+				this.setIntervals();
+				this.drawUpdateForcibly(this.mSetting.mAssist);
+			}
+		}
+
 		////////////////////////////////////////////////////////////////////////////////
 		///	@brief			直前の着手を取り消す
 		///	@fn				void undo()
@@ -867,16 +992,7 @@ namespace ReversiWpf
 			this.mUndone = 0;
 			this.mPassEnaB = 0;
 			this.mPassEnaW = 0;
-			if (this.mSetting.mGameSpd == ReversiConst.DEF_GAME_SPD_FAST) {
-				this.mSetting.mPlayDrawInterVal = ReversiConst.DEF_GAME_SPD_FAST_VAL;					// 描画のインターバル(msec)
-				this.mSetting.mPlayCpuInterVal = ReversiConst.DEF_GAME_SPD_FAST_VAL2;					// CPU対戦時のインターバル(msec)
-			} else if (this.mSetting.mGameSpd == ReversiConst.DEF_GAME_SPD_MID) {
-				this.mSetting.mPlayDrawInterVal = ReversiConst.DEF_GAME_SPD_MID_VAL;					// 描画のインターバル(msec)
-				this.mSetting.mPlayCpuInterVal = ReversiConst.DEF_GAME_SPD_MID_VAL2;					// CPU対戦時のインターバル(msec)
-			} else {
-				this.mSetting.mPlayDrawInterVal = ReversiConst.DEF_GAME_SPD_SLOW_VAL;					// 描画のインターバル(msec)
-				this.mSetting.mPlayCpuInterVal = ReversiConst.DEF_GAME_SPD_SLOW_VAL2;					// CPU対戦時のインターバル(msec)
-			}
+			this.setIntervals();
 
 			this.mCurColor = this.mSetting.mPlayer;
 			if (this.mSetting.mMode == ReversiConst.DEF_MODE_TWO) this.mCurColor = ReversiConst.REVERSI_STS_BLACK;

@@ -1,15 +1,17 @@
 # Use the real windows of the app through UI Automation, as a user would.
-# It deletes the saved settings of the app, so it needs -Force outside of CI.
+# It deletes the settings, the record and the save of the app, so it needs -Force outside of CI.
 param([Parameter(Mandatory)][string]$Exe, [string]$OutDir, [switch]$Force)
 $ErrorActionPreference = 'Stop'
-if (-not $env:CI -and -not $Force) { throw 'try-window: this deletes your settings; add -Force to run it' }
+if (-not $env:CI -and -not $Force) { throw 'try-window: this deletes your settings and your record; add -Force to run it' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type -Namespace TryWindow -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
 '@
-$settings = Join-Path $env:ProgramData 'Y.Y Magic\ReversiWpf\AppSetting.xml'
+$data = Join-Path $env:ProgramData 'Y.Y Magic\ReversiWpf'
+$settings = Join-Path $data 'AppSetting.xml'
+$save = Join-Path $data 'Save.xml'
 $tree = [Windows.Automation.TreeScope]
 $element = [Windows.Automation.AutomationElement]
 
@@ -70,14 +72,28 @@ function Save-Picture([string]$name) {
 }
 function Count-Images { (Get-Images).Count }
 
-if (Test-Path $settings) { Remove-Item $settings }
-$process = Start-Process (Resolve-Path $Exe) -PassThru
-try {
-  $main = Wait-For {
+function Start-App {
+  $script:process = Start-Process (Resolve-Path $Exe) -PassThru
+  $script:main = Wait-For {
     $process.Refresh()
     if ($process.HasExited) { throw 'try-window: the app ended' }
     if ($process.MainWindowHandle -ne 0) { $element::FromHandle($process.MainWindowHandle) }
   } 'the window'
+}
+function Stop-App {
+  [void]$process.CloseMainWindow()
+  Assert ($process.WaitForExit(10000)) 'the window closes'
+}
+function Wait-Title([string]$title) {
+  [void](Wait-For { $main.Current.Name -eq $title } "the title '$title' (now '$($main.Current.Name)')")
+  Assert $true "the title is '$title'"
+}
+
+Get-ChildItem $data -Filter *.xml -ErrorAction SilentlyContinue | Remove-Item
+Start-App
+try {
+  # The first start uses the strong CPU.
+  Wait-Title 'Reversi - 強い 0勝 0分 0敗'
 
   $window = Open-Settings
   Choose $window 'radioButtonMode2'
@@ -108,16 +124,46 @@ try {
   Wait-Moves '1g5 2g4' $true
   Start-Sleep -Milliseconds 500
   Save-Picture 'moves'
+  # Colors, speed and assist leave the game alone.
+  $window = Open-Settings
+  Choose $window 'radioButtonGameSpd1'
+  Click $window 'buttonSave'
+  Wait-Closed
+  [void](Wait-For { (Get-Content $settings -Raw) -match '<mGameSpd>0</mGameSpd>' } 'the saved speed')
+  Start-Sleep -Seconds 1
+  Wait-Moves '1g5 2g4' $true
+  Stop-App
+  Start-App
+  Wait-Moves '1g5 2g4' $true
   Click $main 'btn_undo'
   Wait-Moves '1g5' $true
   Click $main 'btn_undo'
   Wait-Moves '' $false
+  Assert (-not (Test-Path $save)) 'there is no save without a move'
 
-  [void]$process.CloseMainWindow()
-  Assert ($process.WaitForExit(10000)) 'the window closes'
+  # A broken save must not stop the app, and new rules start a new game.
+  Stop-App
+  Set-Content $save '<broken'
+  Set-Content (Join-Path $data 'Record.xml') '<ReversiRecord><mWin><int>3</int></mWin></ReversiRecord>'
+  Start-App
+  Wait-Title 'Reversi'
+  Wait-Moves '' $false
+  Click-Square 4 6 10
+  Wait-Moves '1g5' $true
+  $window = Open-Settings
+  Choose $window 'radioButtonMode1'
+  Choose $window 'radioButtonType1'
+  Click $window 'buttonSave'
+  Wait-Closed
+  Wait-Title 'Reversi - 弱い 3勝 0分 0敗'
+  Wait-Moves '' $false
+  Click-Square 4 6 10
+  [void](Wait-For { (Get-Moves) -match '^1g5 2[a-j]([1-9]|10)$' } "the answer of the CPU (now '$(Get-Moves)')")
+  Assert $true "the CPU answered: $(Get-Moves)"
+  Stop-App
 } finally {
   if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
-  if (Test-Path $settings) { Remove-Item $settings }
+  Get-ChildItem $data -Filter *.xml -ErrorAction SilentlyContinue | Remove-Item
 }
 Write-Output 'try-window: ok'
 exit 0

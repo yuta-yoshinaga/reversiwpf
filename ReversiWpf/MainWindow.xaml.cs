@@ -63,6 +63,7 @@ namespace ReversiWpf
 		private string[,] drawText = new string[ReversiConst.DEF_MASU_CNT_MAX_VAL, ReversiConst.DEF_MASU_CNT_MAX_VAL];	//!< 描いたテキスト
 		private int lastMoveY = -1;											//!< 最後に置いた石のY座標
 		private int lastMoveX = -1;											//!< 最後に置いた石のX座標
+		private ReversiRecord m_Record = new ReversiRecord();				//!< 戦績
 
 		[System.Runtime.InteropServices.DllImport("gdi32.dll")]
 		public static extern bool DeleteObject(IntPtr hObject);				//!< gdi32.dllのDeleteObjectメソッドの使用を宣言する。
@@ -101,8 +102,12 @@ namespace ReversiWpf
 				this.m_ReversiPlay.curStsMsg = this.CurStsMsg;
 				this.m_ReversiPlay.moves = this.MovesMsg;
 				this.m_ReversiPlay.lastMove = this.LastMoveMsg;
+				this.m_ReversiPlay.gameResult = this.GameResultMsg;
+				this.m_Record = this.LoadXmlFile<ReversiRecord>(this.GetDataPath("Record.xml")) ?? new ReversiRecord();
+				this.UpdateWindowTitle();
+				ReversiSave save = this.LoadXmlFile<ReversiSave>(this.GetDataPath("Save.xml"));
 				this.appInit();
-				Task newTask = new Task( () => { this.m_ReversiPlay.reset(); } );
+				Task newTask = new Task(() => { if (!this.m_ReversiPlay.restore(save)) this.m_ReversiPlay.reset(); });
 				newTask.Start();
 			}
 			catch (Exception ex)
@@ -196,6 +201,98 @@ namespace ReversiWpf
 				ret = -1;
 			}
 			return ret;
+		}
+
+		/// @brief アプリデータファイルのパスを取得します。
+		/// @fn string GetDataPath(string name)
+		private string GetDataPath(string name)
+		{
+			return System.Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + "\\Y.Y Magic\\ReversiWpf\\" + name;
+		}
+
+		/// @brief XMLファイルを読み込みます。
+		/// @fn T LoadXmlFile<T>(string path)
+		private T LoadXmlFile<T>(string path) where T : class
+		{
+			if (!File.Exists(path)) return null;
+			try
+			{
+				using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+				{
+					return (T)new XmlSerializer(typeof(T)).Deserialize(stream);
+				}
+			}
+			catch (Exception ex)
+			{
+				// *** 壊れたファイルは無いものとして扱う *** //
+				System.Console.WriteLine("LoadXmlFile() : " + ex.Message);
+				return null;
+			}
+		}
+
+		/// @brief XMLファイルを一時ファイル経由で保存します。
+		/// @fn void SaveXmlFile<T>(string path, T value)
+		private void SaveXmlFile<T>(string path, T value)
+		{
+			string temp = path + ".tmp";
+			try
+			{
+				using (FileStream stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+				{
+					new XmlSerializer(typeof(T)).Serialize(stream, value);
+				}
+				if (File.Exists(path)) File.Replace(temp, path, null);
+				else File.Move(temp, path);
+			}
+			catch (Exception ex)
+			{
+				System.Console.WriteLine("SaveXmlFile() : " + ex.Message);
+			}
+		}
+
+		/// @brief 対局の続きを保存します。
+		/// @fn void SaveGame()
+		private void SaveGame()
+		{
+			ReversiSave save = this.m_ReversiPlay.getSave();
+			if (save != null)
+			{
+				this.SaveXmlFile(this.GetDataPath("Save.xml"), save);
+				return;
+			}
+			try
+			{
+				File.Delete(this.GetDataPath("Save.xml"));
+			}
+			catch (Exception ex)
+			{
+				System.Console.WriteLine("SaveGame() : " + ex.Message);
+			}
+		}
+
+		/// @brief 対局結果を戦績に加えて題名を更新します。
+		/// @fn void GameResultMsg(int winner, int player, int level)
+		private void GameResultMsg(int winner, int player, int level)
+		{
+			this.SaveGame();
+			if (player == 0) return;
+			this.m_Record.add(winner, player, level);
+			this.SaveXmlFile(this.GetDataPath("Record.xml"), this.m_Record);
+			Dispatcher.Invoke(new Action(this.UpdateWindowTitle));
+		}
+
+		/// @brief 現在の戦績を題名に表示します。
+		/// @fn void UpdateWindowTitle()
+		private void UpdateWindowTitle()
+		{
+			string[] names = { "弱い", "普通", "強い", "やや強い" };
+			int type = this.m_AppSettings.mType;
+			string title = "Reversi";
+			if (this.m_AppSettings.mMode == ReversiConst.DEF_MODE_ONE && type >= 0 && type < names.Length)
+			{
+				title += " - " + names[type] + " " + this.m_Record.getWin(type) + "勝 " + this.m_Record.getDraw(type) + "分 " + this.m_Record.getLose(type) + "敗";
+			}
+			this.Title = title;
 		}
 
 		////////////////////////////////////////////////////////////////////////////////
@@ -545,6 +642,7 @@ namespace ReversiWpf
 		////////////////////////////////////////////////////////////////////////////////
 		private void MovesMsg(string text, bool canUndo)
 		{
+			this.SaveGame();
 			Dispatcher.Invoke(new MovesDelegate(MovesMsgLocal), text, canUndo);
 		}
 
@@ -630,11 +728,19 @@ namespace ReversiWpf
 
 			this.m_AppSettings = form.mSetting;
 			SaveSettingXml(setPath,ref this.m_AppSettings);
+			this.UpdateWindowTitle();
 
 			// *** フォームが必要なくなったところで、Disposeを呼び出す *** //
 			ReversiSetting newSetting = this.m_AppSettings;
+			// *** ルールが変わらなければ、対局を続ける *** //
+			bool canContinue = this.m_ReversiPlay.canContinue(newSetting);
 			this.appInit();
-			Task newTask = new Task(() => { System.Threading.Thread.Sleep(500); this.m_ReversiPlay.reset(newSetting); });
+			Task newTask = new Task(() =>
+			{
+				System.Threading.Thread.Sleep(500);
+				if (canContinue) this.m_ReversiPlay.changeSetting(newSetting);
+				else this.m_ReversiPlay.reset(newSetting);
+			});
 			newTask.Start();
 		}
 

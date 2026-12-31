@@ -68,10 +68,10 @@ Assert (Test-Path $settings) 'the app saved its settings'
 $game = Start-Process $exe -PassThru
 foreach ($i in 1..60) {
   $game.Refresh()
-  if ($game.HasExited -or $game.MainWindowTitle -eq 'Reversi') { break }
+  if ($game.HasExited -or $game.MainWindowTitle -match '^Reversi( - |$)') { break }
   Start-Sleep -Milliseconds 500
 }
-Assert (-not $game.HasExited -and $game.MainWindowTitle -eq 'Reversi') 'the installed app is open'
+Assert (-not $game.HasExited -and $game.MainWindowTitle -match '^Reversi( - |$)') 'the installed app is open'
 Run "$app\unins000.exe" 'uninstall-while-open.log' -MustFail
 Start-Sleep -Seconds 2
 AssertInstalled $Version
