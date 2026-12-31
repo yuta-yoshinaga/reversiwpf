@@ -6,7 +6,7 @@
 
 ## Usage
 ### Download
-次のリリース以降、Releases ページ (https://github.com/yuta-yoshinaga/reversiwpf/releases) に付く zip を展開して、`ReversiWpf.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため、Windows の警告が出たり、起動がブロックされたりすることがあります。
+[Releases](https://github.com/yuta-yoshinaga/reversiwpf/releases) から zip をダウンロードして展開し、`ReversiWpf.exe` を実行してください。Windows と .NET Framework 4.6.1 以降が必要です。署名がないため、Windows の警告が出たり、起動がブロックされたりすることがあります。
 
 ### Install
 ```sh
