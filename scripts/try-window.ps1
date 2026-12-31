@@ -49,8 +49,11 @@ function Get-Images { $main.FindAll($tree::Descendants, (Condition $element::Con
 function Click-Square([int]$row, [int]$column, [int]$size) {
   # A click is ignored until the turn or the new game before it has ended.
   Start-Sleep -Milliseconds 500
-  $area = (Get-Images)[$row * $size + $column].Current.BoundingRectangle
   [void][TryWindow.Native]::SetForegroundWindow($process.MainWindowHandle)
+  Click-Mouse (Get-Images)[$row * $size + $column]
+}
+function Click-Mouse($target) {
+  $area = $target.Current.BoundingRectangle
   [void][TryWindow.Native]::SetCursorPos([int]($area.X + $area.Width / 2), [int]($area.Y + $area.Height / 2))
   Start-Sleep -Milliseconds 100
   [TryWindow.Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
@@ -245,7 +248,8 @@ try {
     $buttonCondition = [Windows.Automation.AndCondition]::new((Condition $element::ControlTypeProperty ([Windows.Automation.ControlType]::Button)), (Condition $element::ClassNameProperty 'Button'))
     $noButton = $dialog.FindFirst($tree::Descendants, $buttonCondition)
   }
-  if ($noButton) { $noButton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } else { throw 'try-window: update dialog has no close button' }
+  # The buttons of a message box do not support InvokePattern here, so use the mouse.
+  if ($noButton) { Click-Mouse $noButton } else { throw 'try-window: update dialog has no close button' }
   [void](Wait-For { -not $main.FindFirst($tree::Descendants, $dialogCondition) } 'the manual update dialog to close')
   Assert (-not $process.HasExited) 'the app keeps running after update check'
   Click $window 'buttonCancel'
