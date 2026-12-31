@@ -44,6 +44,8 @@ Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They 
 ## Git workflow
 
 - `develop` is the default branch and the target for pull requests.
+- `develop` and `master` require the four jobs of `ci.yml` and the two CodeQL checks (`Analyze (csharp, none)` and `CodeQL`) to pass. When a job is renamed, change the required checks in the branch protection too. Administrators can bypass them; do not do that without an explicit instruction.
+- GitHub disables a workflow with a schedule after a long time without activity. When the CodeQL checks are missing on a pull request, run `gh workflow enable codeql-analysis.yml` and push again.
 - Pushes and pull request merges require an explicit instruction from the user in that session.
 - A push to `master` creates a version tag without a `v` prefix and a GitHub Release (`.github/workflows/release-tag.yml`). Confirm a merge into `master` separately with the user. No pull request check tries this workflow.
 - Commit hooks run `scripts/lint.sh` when C#, XAML, or project files change.
