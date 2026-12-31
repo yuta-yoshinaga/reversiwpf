@@ -40,6 +40,7 @@ namespace ReversiWpf
 	{
 		#region メンバ変数
 		private ReversiSetting _mSetting;						//!< リバーシ設定クラス
+		private ReversiUpdater _updater;						//!< 更新確認
 		#endregion
 
 		#region プロパティ
@@ -58,10 +59,12 @@ namespace ReversiWpf
 		///	@date			2017.10.20
 		///
 		////////////////////////////////////////////////////////////////////////////////
-		public SettingWindow(ReversiSetting mSetting)
+		public SettingWindow(ReversiSetting mSetting, ReversiUpdater updater)
 		{
 			InitializeComponent();
 			this.mSetting = mSetting;
+			this._updater = updater;
+			this.checkBoxUpdate.IsChecked = this._updater.auto;
 			for (var i = 0; i < ReversiTheme.Count; i++) comboBoxTheme.Items.Add(ReversiTheme.get(i).name);
 			this.reflectSettingForm();
 		}
@@ -476,6 +479,8 @@ namespace ReversiWpf
 		private void buttonSave_Click(object sender, RoutedEventArgs e)
 		{
 			this.loadSettingForm();
+			if (this.checkBoxUpdate.IsChecked == true && !this._updater.auto) this._updater.auto = true;
+			if (this.checkBoxUpdate.IsChecked != true && this._updater.auto) this._updater.auto = false;
 			this.DialogResult = true;
 		}
 
@@ -492,6 +497,13 @@ namespace ReversiWpf
 		private void buttonCancel_Click(object sender, RoutedEventArgs e)
 		{
 			this.Close();
+		}
+
+		/// @brief 今すぐ更新を確認します。
+		/// @fn void buttonUpdate_Click(object sender, RoutedEventArgs e)
+		private void buttonUpdate_Click(object sender, RoutedEventArgs e)
+		{
+			Task.Run(() => this._updater.check(true));
 		}
 	}
 }

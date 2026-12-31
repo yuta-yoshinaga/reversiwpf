@@ -42,9 +42,16 @@ Name: "{autoprograms}\ReversiWpf"; Filename: "{app}\ReversiWpf.exe"
 Name: "{autodesktop}\ReversiWpf"; Filename: "{app}\ReversiWpf.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\ReversiWpf.exe"; Description: "{cm:LaunchProgram,ReversiWpf}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\ReversiWpf.exe"; Description: "{cm:LaunchProgram,ReversiWpf}"; Flags: nowait postinstall skipifsilent; Check: not IsUpdate
+Filename: "{app}\ReversiWpf.exe"; Flags: nowait; Check: IsUpdate
 
 [Code]
+// The app starts the installer of a new version with /UPDATE=1 (MainWindow and ReversiUpdater).
+function IsUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := IsDotNetInstalled(net461, 0);
@@ -71,6 +78,24 @@ begin
         Sleep(250);
     end;
   end;
+end;
+
+// Wait for the app to release its executable before replacing it during an update.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  AppPath: string;
+  Attempt: Integer;
+begin
+  Result := '';
+  if not IsUpdate() then
+    Exit;
+  AppPath := ExpandConstant('{app}\ReversiWpf.exe');
+  if not FileExists(AppPath) then
+    Exit;
+  for Attempt := 1 to 10 do
+    if not IsAppLocked(AppPath) then
+      Exit;
+  Result := 'ReversiWpf is still running, so it was not updated. Close it and try again.';
 end;
 
 // Removing the files of a running app would leave half of it behind.
