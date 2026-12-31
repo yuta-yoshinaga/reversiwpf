@@ -48,6 +48,9 @@ namespace ReversiWpf
 		/// @brief アプリケーションを終了します。
 		/// @fn Action quit
 		public Action quit { get; set; }
+		/// @brief 同じアプリケーションの別プロセスが起動中か確認します。
+		/// @fn Func<bool> otherCopyOpen
+		public Func<bool> otherCopyOpen { get; set; }
 		/// @brief 保存済み状態を読み込みます。
 		/// @fn Func<ReversiUpdateState> load
 		public Func<ReversiUpdateState> load { get; set; }
@@ -190,6 +193,7 @@ namespace ReversiWpf
 				return;
 			}
 			if (!ask("新しい版 " + tag + " があります。(今の版は " + mVersion + ")\nダウンロードして入れ替え、アプリを開き直します。対局は続きから遊べます。\n更新しますか？")) return;
+			if (checkOtherCopyOpen()) return;
 			var path = Path.Combine(mFolder, installerName);
 			try
 			{
@@ -204,6 +208,7 @@ namespace ReversiWpf
 				using (var file = File.OpenRead(path)) bytes = sha.ComputeHash(file);
 				var actual = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
 				if (!string.Equals(actual, digest, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+				if (checkOtherCopyOpen()) return;
 				start(path, "/SILENT /NORESTART /NORESTARTAPPLICATIONS /UPDATE=1");
 				quit();
 			}
@@ -216,6 +221,16 @@ namespace ReversiWpf
 				catch { }
 				if (ask("更新できませんでした。\nダウンロードページを開きますか？")) openPage(Page + "tag/" + tag);
 			}
+		}
+
+		/// @brief 別のアプリケーションが起動中なら更新を中止します。
+		/// @fn bool checkOtherCopyOpen()
+		/// @return 別のアプリケーションが起動中なら true
+		private bool checkOtherCopyOpen()
+		{
+			if (!otherCopyOpen()) return false;
+			tell("アプリがほかにも開いています。このままでは更新できません。\n\nほかのウィンドウを閉じてから、設定の「今すぐ確認」で更新してください。");
+			return true;
 		}
 
 		/// @brief 保存済み状態を読み込み、失敗時は既定値を返します。

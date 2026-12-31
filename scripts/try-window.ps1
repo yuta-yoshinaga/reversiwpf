@@ -104,6 +104,7 @@ function Wait-Title([string]$title) {
 Get-ChildItem $data -Filter *.xml -ErrorAction SilentlyContinue | Remove-Item
 $updateOff = '<?xml version="1.0"?><ReversiUpdateState><mAuto>false</mAuto><mLastCheck>2027-01-01T00:00:00Z</mLastCheck></ReversiUpdateState>'
 $updatePath = Join-Path $data 'Update.xml'
+New-Item $data -ItemType Directory -Force | Out-Null # The app makes it at its first start.
 Set-Content -Path $updatePath -Encoding UTF8 $updateOff
 Start-App
 try {
@@ -243,11 +244,12 @@ try {
   Save-Picture 'update-result'
   Assert ($dialogText -match '新しい版|最新の版|確認できませんでした') "update dialog reports: $dialogText"
   Write-Host "update result: $dialogText"
-  $noButton = $dialog.FindFirst($tree::Descendants, (Condition $element::AutomationIdProperty '7'))
-  if (-not $noButton) {
-    $buttonCondition = [Windows.Automation.AndCondition]::new((Condition $element::ControlTypeProperty ([Windows.Automation.ControlType]::Button)), (Condition $element::ClassNameProperty 'Button'))
-    $noButton = $dialog.FindFirst($tree::Descendants, $buttonCondition)
-  }
+  # Some CI providers do not report this button as ControlType.Button.
+  $noButton = Wait-For {
+    $button = $dialog.FindFirst($tree::Descendants, (Condition $element::AutomationIdProperty '7'))
+    if (-not $button) { $button = $dialog.FindFirst($tree::Descendants, (Condition $element::ClassNameProperty 'Button')) }
+    $button
+  } 'the update dialog close button'
   # The buttons of a message box do not support InvokePattern here, so use the mouse.
   if ($noButton) { Click-Mouse $noButton } else { throw 'try-window: update dialog has no close button' }
   [void](Wait-For { -not $main.FindFirst($tree::Descendants, $dialogCondition) } 'the manual update dialog to close')
