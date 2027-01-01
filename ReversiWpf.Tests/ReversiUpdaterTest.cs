@@ -325,10 +325,10 @@ namespace ReversiWpf.Tests
 			using (var go = new ManualResetEventSlim())
 			{
 				var fetch = updater.fetch;
-				updater.fetch = url => { fetching.Set(); Assert.True(go.Wait(20000)); return fetch(url); };
+				updater.fetch = url => { fetching.Set(); Assert.True(go.Wait(20000, TestContext.Current.CancellationToken)); return fetch(url); };
 				var first = new Thread(updater.startup);
 				first.Start();
-				Assert.True(fetching.Wait(20000));
+				Assert.True(fetching.Wait(20000, TestContext.Current.CancellationToken));
 
 				updater.check(true); // returns at once
 

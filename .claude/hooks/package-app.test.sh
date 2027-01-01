@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 fail(){ echo "FAIL $*"; exit 1; }
-app(){ rm -rf "$TMP/app"; mkdir "$TMP/app"; printf 'MZexe' >"$TMP/app/ReversiWpf.exe"; printf '<c/>' >"$TMP/app/ReversiWpf.exe.config"; }
+app(){ rm -rf "$TMP/app"; mkdir "$TMP/app"; printf 'MZexe' >"$TMP/app/ReversiWpf.exe"; }
 package(){ rm -rf "$TMP/out"; bash "$ROOT/scripts/package-app.sh" "$TMP/app" "$1" "$TMP/out" >"$TMP/log" 2>&1; }
 refused(){ if package "$2"; then fail "accepted $1"; fi; [[ -s $TMP/log ]] || fail "no message for $1"; [[ -z $(ls -A "$TMP/out" 2>/dev/null) ]] || fail "left output for $1"; }
 
@@ -15,13 +15,13 @@ python3 -I - "$TMP/out/$zip" "$ROOT/LICENSE" <<'P' || fail 'zip content'
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
 d = 'ReversiWpf-1.2.3/'
-assert sorted(z.namelist()) == [d + 'LICENSE', d + 'ReversiWpf.exe', d + 'ReversiWpf.exe.config'], z.namelist()
+assert sorted(z.namelist()) == [d + 'LICENSE', d + 'ReversiWpf.exe'], z.namelist()
 assert z.read(d + 'ReversiWpf.exe') == b'MZexe'
 assert z.read(d + 'LICENSE') == open(sys.argv[2], 'rb').read()
 P
 
 app; rm "$TMP/app/ReversiWpf.exe"; refused 'a missing exe' 1.2.3
-app; rm "$TMP/app/ReversiWpf.exe.config"; refused 'a missing config' 1.2.3
+app; printf x >"$TMP/app/extra"; refused 'an extra file' 1.2.3
 app; : >"$TMP/app/ReversiWpf.exe"; refused 'an empty exe' 1.2.3
 app; printf 'text' >"$TMP/app/ReversiWpf.exe"; refused 'an exe without the MZ mark' 1.2.3
 app; : >"$TMP/app/System.Resources.Extensions.dll"; refused 'an extra DLL' 1.2.3
@@ -37,6 +37,8 @@ root = pathlib.Path(sys.argv[1])
 release = (root/'.github/workflows/release-tag.yml').read_text()
 ci = (root/'.github/workflows/ci.yml').read_text()
 action = (root/'.github/actions/windows-app/action.yml').read_text()
+installer_test = (root/'scripts/test-installer.ps1').read_text()
+iss = (root/'installer/reversiwpf.iss').read_text()
 def in_order(text, names):
     order = [text.index(x) for x in names]
     assert order == sorted(order), names
@@ -50,6 +52,12 @@ assert re.search(r'immutableCreate: true', release), 'a release must not be publ
 assert re.search(r'commit: \$\{\{ github\.sha \}\}', release)
 assert release.count('contents: write') == 1
 assert re.search(r'needs: version\n', release) and re.search(r'needs: \[version, build\]', release)
+run = re.search(r'(?ms)^function Run\b.*?^}', installer_test)
+assert run and "'/NOCLOSEAPPLICATIONS'" in run.group(), 'installer test Run must disable closing applications'
+update_args = re.search(r'(?m)^\s*\$updateArgs\s*=\s*@\(([^\n]*)\)', installer_test)
+assert update_args and "'/NOCLOSEAPPLICATIONS'" in update_args.group(1), 'update installer test must disable closing applications'
+# Inno Setup defaults CloseApplications to yes; keep the distributable installer on that default.
+assert not re.search(r'(?im)^\s*CloseApplications\s*=\s*no\s*$', iss), 'installer must keep CloseApplications=yes'
 P
 
 # Installed copies are found by these values, so they must never change.

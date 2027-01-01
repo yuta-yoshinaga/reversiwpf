@@ -7,9 +7,8 @@ app_dir=$1 version=$2 out_dir=$3
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'version must be X.Y.Z'
 [[ -d $app_dir ]] || fail "app directory not found: $app_dir"
 [[ -f $app_dir/ReversiWpf.exe ]] || fail 'missing ReversiWpf.exe'
-[[ -f $app_dir/ReversiWpf.exe.config ]] || fail 'missing ReversiWpf.exe.config'
-[[ $(find "$app_dir" -mindepth 1 -maxdepth 1 -type f | wc -l) -eq 2 ]] || fail 'app directory must contain exactly the exe and config'
-[[ $(find "$app_dir" -mindepth 1 -maxdepth 1 | wc -l) -eq 2 ]] || fail 'app directory must contain exactly the exe and config'
+[[ $(find "$app_dir" -mindepth 1 -maxdepth 1 -type f | wc -l) -eq 1 ]] || fail 'app directory must contain exactly the exe'
+[[ $(find "$app_dir" -mindepth 1 -maxdepth 1 | wc -l) -eq 1 ]] || fail 'app directory must contain exactly the exe'
 [[ $(od -An -N2 -tx1 "$app_dir/ReversiWpf.exe" | tr -d ' \n') == 4d5a ]] || fail 'exe must start with MZ'
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 [[ -f $root/LICENSE ]] || fail 'repository LICENSE not found'
@@ -23,7 +22,7 @@ app, license_path, output = map(Path, sys.argv[1:4])
 # version is intentionally checked by the shell before any output is written.
 with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
     base = f'ReversiWpf-{sys.argv[4]}/'
-    for name, source in [('LICENSE', license_path), ('ReversiWpf.exe', app/'ReversiWpf.exe'), ('ReversiWpf.exe.config', app/'ReversiWpf.exe.config')]:
+    for name, source in [('LICENSE', license_path), ('ReversiWpf.exe', app/'ReversiWpf.exe')]:
         archive.write(source, base + name)
 PY
 (cd "$out_dir" && sha256sum "$zip_name" > "$zip_name.sha256")

@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
 set -uo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 host_dotnet=$(command -v dotnet 2>/dev/null || true)
-if [[ -n $host_dotnet ]] && "$host_dotnet" --list-sdks 2>/dev/null | grep -Eq '^10\.0\.'; then
+# In the repository, this command fails when no installed SDK fits global.json.
+if [[ -n $host_dotnet ]] && (cd "$repo" && "$host_dotnet" --version >/dev/null 2>&1); then
   exec "$host_dotnet" "$@"
 fi
-if ! command -v docker >/dev/null 2>&1; then
-  if [[ -n $host_dotnet ]]; then
-    echo 'dotnet.sh: host dotnet does not have a 10.0 SDK, and docker is unavailable' >&2
-  else
-    echo 'dotnet.sh: dotnet and docker are both unavailable' >&2
+if [[ -z ${REVERSIWPF_DOTNET_IMAGE:-} ]]; then
+  sdk_version=$(sed -n '/"version"/{s/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^" ]*\)".*/\1/p;q;}' "$repo/global.json")
+  if [[ ! $sdk_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo 'dotnet.sh: global.json must contain an SDK version in X.Y.ZZZ format' >&2
+    exit 1
   fi
+  image="mcr.microsoft.com/dotnet/sdk:$sdk_version"
+else
+  image=$REVERSIWPF_DOTNET_IMAGE
+fi
+if ! command -v docker >/dev/null 2>&1; then
+  echo 'dotnet.sh: no SDK that fits global.json, and docker is unavailable' >&2
   exit 127
 fi
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 current=$(pwd -P)
 cache_root=${XDG_CACHE_HOME:-${HOME}/.cache}
 cache="$cache_root/reversiwpf-dotnet"
@@ -20,7 +27,6 @@ if ! mkdir -p "$cache"; then
   echo "dotnet.sh: cannot create NuGet cache: $cache" >&2
   exit 1
 fi
-image=${REVERSIWPF_DOTNET_IMAGE:-mcr.microsoft.com/dotnet/sdk:10.0}
 uid=$(id -u)
 gid=$(id -g)
 workdir=$repo
