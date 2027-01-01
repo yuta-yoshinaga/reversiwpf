@@ -167,7 +167,10 @@ internal static class Program
             browserPid = WaitFor(() => FindBrowser(url, browserSince, baseline), "the download page opens", 30);
             browserPath = BrowserProcesses().First(p => p.Pid == browserPid).Path;
             Assert(true, "the download page opens in a new browser process");
-            updated.CloseMainWindow(); WaitFor(() => updated.HasExited, "the app closes after opening the download page");
+            // The main window cannot close while the settings are open.
+            Click(nextPid, "buttonCancel"); WaitFor(() => ById(nextPid, "buttonCancel") == null, "the settings close");
+            updated.Refresh(); Assert(updated.CloseMainWindow(), "the app is asked to close");
+            WaitFor(() => updated.HasExited, "the app closes after opening the download page");
             var expected = new[] { "https://api.github.com/repos/yuta-yoshinaga/reversiwpf/releases/latest", $"https://github.com/yuta-yoshinaga/reversiwpf/releases/download/{nextVersion}/ReversiWpf-Setup-{nextVersion}.exe", "https://github.com/yuta-yoshinaga/reversiwpf/releases/download/100.0.0/ReversiWpf-Setup-100.0.0.exe" };
             var appUrls = gitHub.Urls.Where(request => !request.Contains("/releases/tag/", StringComparison.Ordinal)).Distinct().Order(StringComparer.Ordinal);
             Assert(appUrls.SequenceEqual(expected.Order(StringComparer.Ordinal)), "the app asked only for latest and the two installers");
