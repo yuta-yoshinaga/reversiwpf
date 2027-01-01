@@ -7,11 +7,11 @@ import json, re, subprocess, sys
 from pathlib import Path
 
 # What the custom managers must find: "datasource name" and the files.
-TRACKED = {'github-releases doxygen/doxygen': ['.github/workflows/api-docs.yml']}
+TRACKED = {'custom.doxygen doxygen/doxygen': ['.github/workflows/api-docs.yml']}
 # Versions that a file may write only once.
-ONCE = ['github-releases doxygen/doxygen']
+ONCE = ['custom.doxygen doxygen/doxygen']
 # (datasource, name, update type, manager) and how its pull request must arrive.
-RULES = {('github-releases', 'doxygen/doxygen', 'minor', 'custom.regex'): {'group': 'doxygen', 'note': 'DOXYGEN_SHA256'}}
+RULES = {('custom.doxygen', 'doxygen/doxygen', 'minor', 'custom.regex'): {'group': 'doxygen'}}
 
 root = Path(sys.argv[1])
 config = json.loads((root / 'renovate.json').read_text())
