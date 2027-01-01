@@ -8,7 +8,7 @@ trap 'rm -f "$out"' EXIT
 # NuGet settings, so let one short command write them before the parallel builds.
 "$root/scripts/dotnet.sh" nuget list source >"$out" 2>&1 || { status=$?; cat "$out"; exit "$status"; }
 build() { "$root/scripts/dotnet.sh" build "$1" --no-incremental -warnaserror; }
-build "$root/tools/WpfBuildCheck/WpfBuildCheck.csproj" >"$out" 2>&1 &
+build "$root/ReversiWpf/ReversiWpf.csproj" >"$out" 2>&1 &
 app=$!
 build "$root/ReversiWpf.Tests/ReversiWpf.Tests.csproj"
 tests_status=$?
