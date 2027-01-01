@@ -59,7 +59,7 @@ Tests use xUnit and link `ReversiWpf/Model/*.cs` into a `net10.0` project. They 
 - Pushes and pull request merges require an explicit instruction from the user in that session.
 - A push to `master` creates a version tag without a `v` prefix and a GitHub Release (`.github/workflows/release-tag.yml`). The release includes the app zip and installer, each with a SHA-256 file. It attaches all files to a draft before publishing it, so an attachment failure publishes neither the release nor the tag; delete the draft before rerunning. Confirm a merge into `master` separately with the user. No pull request check tries this workflow.
 - `.github/workflows/api-docs.yml` generates API documentation with `Doxygen/Doxyfile.doxy` and publishes it to https://yuta-yoshinaga.github.io/reversiwpf/ on every push to `develop`; pull requests only generate it. Existing comments have many deficiencies, so warnings do not fail the build, but add explanations to new members. Do not commit `Doxygen/html/`.
-- Renovate tracks the Doxygen release tag in `.github/workflows/api-docs.yml` and groups its updates for manual review. When updating Doxygen, replace `DOXYGEN_SHA256` in that workflow with the checksum for the release archive.
+- Renovate tracks the Doxygen release tag in `.github/workflows/api-docs.yml` and groups its updates for manual review. The pull request changes the release and `DOXYGEN_SHA256` together.
 - Commit hooks run `scripts/lint.sh` when C#, XAML, or project files change.
 
 ## Commit message format
