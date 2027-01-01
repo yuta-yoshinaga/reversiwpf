@@ -54,7 +54,7 @@ assert release.count('contents: write') == 1
 assert re.search(r'needs: version\n', release) and re.search(r'needs: \[version, build\]', release)
 run = re.search(r'(?ms)^function Run\b.*?^}', installer_test)
 assert run and "'/NOCLOSEAPPLICATIONS'" in run.group(), 'installer test Run must disable closing applications'
-update_args = re.search(r'(?m)^\$updateArgs\s*=\s*@\(([^\n]*)\)', installer_test)
+update_args = re.search(r'(?m)^\s*\$updateArgs\s*=\s*@\(([^\n]*)\)', installer_test)
 assert update_args and "'/NOCLOSEAPPLICATIONS'" in update_args.group(1), 'update installer test must disable closing applications'
 # Inno Setup defaults CloseApplications to yes; keep the distributable installer on that default.
 assert not re.search(r'(?im)^\s*CloseApplications\s*=\s*no\s*$', iss), 'installer must keep CloseApplications=yes'

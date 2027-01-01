@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-PROJECTS=(ReversiWpf/ReversiWpf.csproj ReversiWpf.Tests/ReversiWpf.Tests.csproj)
+PROJECTS=(ReversiWpf/ReversiWpf.csproj ReversiWpf.Tests/ReversiWpf.Tests.csproj tools/UpdateTest/UpdateTest.csproj)
 
 check_versions() {
   python3 -I - "$1" "${PROJECTS[@]}" <<'PYTHON'
