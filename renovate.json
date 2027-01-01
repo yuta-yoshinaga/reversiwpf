@@ -17,9 +17,9 @@
       "groupSlug": "release-actions"
     },
     {
-      "description": "Keep this package on a .NET Framework 4.6.1 compatible version",
-      "matchPackageNames": ["Microsoft.NETFramework.ReferenceAssemblies"],
-      "enabled": false
+      "description": "Keep the SDK on a supported long-term support release",
+      "matchDepNames": ["dotnet-sdk"],
+      "allowedVersions": "/^(10|12|14|16|18)\\./"
     }
   ]
 }

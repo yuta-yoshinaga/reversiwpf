@@ -32,7 +32,7 @@
 
 ## Usage
 ### Download
-Windows と .NET Framework 4.6.1 以降が必要です。[最新リリース](https://github.com/yuta-yoshinaga/reversiwpf/releases/latest) から、どちらかをダウンロードしてください。
+Windows 10 (バージョン 1607) 以降の 64 ビット版が必要です。.NET を別にインストールする必要はありません。[最新リリース](https://github.com/yuta-yoshinaga/reversiwpf/releases/latest) から、どちらかをダウンロードしてください。
 
 - **インストーラー (通常はこちら)**: `ReversiWpf-Setup-x.y.z.exe` を実行します。管理者権限は不要で、使っているユーザーだけにインストールされます
 - **zip**: `ReversiWpf-x.y.z.zip` を展開し、`ReversiWpf.exe` を実行します

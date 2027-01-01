@@ -2,7 +2,15 @@
   #error AppVersion must be supplied with /DAppVersion
 #endif
 
+#ifndef AppDir
+  #define AppDir "..\artifacts\app"
+#endif
+#ifndef CloseApps
+  #define CloseApps "yes"
+#endif
+
 [Setup]
+CloseApplications={#CloseApps}
 ; Keep this ID and the names: updates find the existing installation by them.
 AppId={{A0F5E99B-E37E-40BE-9D77-1D897347D430}
 AppName=ReversiWpf
@@ -24,6 +32,10 @@ OutputBaseFilename=ReversiWpf-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; The app is self-contained and runs on supported 64-bit Windows 10 and later.
+ArchitecturesAllowed=x64compatible
+; Windows 10 version 1607 is the minimum supported release.
+MinVersion=10.0.14393
 
 [Languages]
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
@@ -33,9 +45,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
-Source: "..\artifacts\app\ReversiWpf.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\artifacts\app\ReversiWpf.exe.config"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppDir}\ReversiWpf.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+; Remove the configuration file shipped by 1.x during upgrades.
+[InstallDelete]
+Type: files; Name: "{app}\ReversiWpf.exe.config"
 
 [Icons]
 Name: "{autoprograms}\ReversiWpf"; Filename: "{app}\ReversiWpf.exe"
@@ -50,13 +65,6 @@ Filename: "{app}\ReversiWpf.exe"; Flags: nowait; Check: IsUpdate
 function IsUpdate(): Boolean;
 begin
   Result := ExpandConstant('{param:UPDATE|0}') = '1';
-end;
-
-function InitializeSetup(): Boolean;
-begin
-  Result := IsDotNetInstalled(net461, 0);
-  if not Result then
-    SuppressibleMsgBox(FmtMessage(SetupMessage(msgWinVersionTooLowError), ['.NET Framework', '4.6.1']), mbCriticalError, MB_OK, IDOK);
 end;
 
 // Windows may keep the executable locked for a moment after the app exits.

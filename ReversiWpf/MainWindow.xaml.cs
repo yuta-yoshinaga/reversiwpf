@@ -20,12 +20,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Diagnostics;
-using System.Net;
-using System.Reflection;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading.Tasks;
 using System.Timers;
 using System.Windows;
@@ -130,7 +127,7 @@ namespace ReversiWpf
 		/// @fn ReversiUpdater createUpdater()
 		private ReversiUpdater createUpdater()
 		{
-			var exePath = Assembly.GetExecutingAssembly().Location;
+			var exePath = Environment.ProcessPath;
 			var version = FileVersionInfo.GetVersionInfo(exePath);
 			var updater = new ReversiUpdater();
 			updater.mVersion = version.FileMajorPart + "." + version.FileMinorPart + "." + version.FileBuildPart;
@@ -142,7 +139,7 @@ namespace ReversiWpf
 			updater.ask = this.askUpdate;
 			updater.tell = this.tellUpdate;
 			updater.otherCopyOpen = this.isOtherCopyOpen;
-			updater.openPage = url => Process.Start(url);
+			updater.openPage = url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 			updater.quit = () => Dispatcher.Invoke(() => Application.Current.Shutdown());
 			updater.load = () => this.LoadXmlFile<ReversiUpdateState>(this.GetDataPath("Update.xml"));
 			updater.save = value => this.SaveXmlFile(this.GetDataPath("Update.xml"), value);
@@ -159,7 +156,7 @@ namespace ReversiWpf
 			int currentId;
 			try
 			{
-				exePath = Assembly.GetExecutingAssembly().Location;
+				exePath = Environment.ProcessPath;
 				using (var current = Process.GetCurrentProcess()) currentId = current.Id;
 			}
 			catch { return false; }
@@ -186,33 +183,14 @@ namespace ReversiWpf
 		/// @fn string fetchUpdate(string url)
 		private string fetchUpdate(string url)
 		{
-			ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-			var request = (HttpWebRequest)WebRequest.Create(url);
-			request.UserAgent = "ReversiWpf";
-			request.Accept = "application/vnd.github+json";
-			request.Timeout = 15000;
-			request.ReadWriteTimeout = 15000;
-			using (var response = (HttpWebResponse)request.GetResponse())
-			using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8))
-			{
-				return reader.ReadToEnd();
-			}
+			using (var client = new ReversiUpdateClient()) return client.fetch(url);
 		}
 
 		/// @brief 更新ファイルを保存します。
 		/// @fn void downloadUpdate(string url, string path)
 		private void downloadUpdate(string url, string path)
 		{
-			var request = (HttpWebRequest)WebRequest.Create(url);
-			request.UserAgent = "ReversiWpf";
-			request.Timeout = 30000;
-			request.ReadWriteTimeout = 30000;
-			using (var response = (HttpWebResponse)request.GetResponse())
-			using (var input = response.GetResponseStream())
-			using (var output = File.Create(path))
-			{
-				input.CopyTo(output);
-			}
+			using (var client = new ReversiUpdateClient()) client.download(url, path);
 		}
 
 		/// @brief 更新の確認ダイアログを表示します。

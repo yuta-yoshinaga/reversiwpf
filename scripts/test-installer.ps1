@@ -1,5 +1,6 @@
 # Install, update, start and uninstall the app. Only for CI: it changes the Windows of the current user.
 param(
+  [Parameter(Mandatory)][string]$Released,
   [Parameter(Mandatory)][string]$Previous,
   [Parameter(Mandatory)][string]$PreviousVersion,
   [Parameter(Mandatory)][string]$Installer,
@@ -17,7 +18,6 @@ $save = Join-Path $data 'Save.xml'
 $shortcuts = @('Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'ReversiWpf.lnk' })
 $sources = @{
   'ReversiWpf.exe'        = Join-Path $root 'artifacts/app/ReversiWpf.exe'
-  'ReversiWpf.exe.config' = Join-Path $root 'artifacts/app/ReversiWpf.exe.config'
   'LICENSE'               = Join-Path $root 'LICENSE'
 }
 New-Item -ItemType Directory -Force $LogDir | Out-Null
@@ -38,15 +38,23 @@ function Run($file, $log, [switch]$MustFail) {
   if (-not $process.WaitForExit(120000)) { $process.Kill(); throw "test-installer: FAILED: $log did not end in 2 minutes" }
   Assert (($process.ExitCode -ne 0) -eq [bool]$MustFail) "$log exit code is $($process.ExitCode)"
 }
-function Wait-Game($game) {
+function Wait-Title($game, $title) {
   $deadline = (Get-Date).AddSeconds(60)
   while ((Get-Date) -lt $deadline) {
     $game.Refresh()
-    if ($game.HasExited) { throw 'test-installer: the old app ended before the update' }
-    if ($game.MainWindowTitle -match '^Reversi( - |$)') { return }
+    if ($game.HasExited) { throw 'test-installer: the app exited before opening' }
+    if ($game.MainWindowTitle -match $title) { return }
     Start-Sleep -Milliseconds 500
   }
-  throw 'test-installer: the old app did not open'
+  throw "test-installer: the app did not open with title $title"
+}
+function Wait-Uninstalled($description) {
+  foreach ($i in 1..60) {
+    $left = @(@($app) + $shortcuts | Where-Object { Test-Path $_ }) + @(Entries | ForEach-Object PSPath)
+    if (-not $left) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  Assert (-not $left) "$description removes everything ($left)"
 }
 function AssertInstalled($expected) {
   $names = @(Get-ChildItem $app -Recurse -File -Force | Where-Object Name -NotLike 'unins*' | ForEach-Object Name | Sort-Object)
@@ -65,6 +73,36 @@ function AssertInstalled($expected) {
 }
 
 Assert (-not (Test-Path $app) -and -not (Entries)) 'nothing is installed yet'
+Assert ((Test-Path $Released) -and (Get-Item $Released).VersionInfo.FileVersion.Trim() -in '1.3.0', '1.3.0.0') 'the released 1.3.0 installer is available'
+Run $Released 'released-1.3.0-install.log'
+Assert ((Get-Item $exe).VersionInfo.FileVersion.Trim() -eq '1.3.0.0') 'the released executable has version 1.3.0.0'
+Assert (Test-Path "$exe.config") 'the released install has its exe.config'
+$releasedEntries = @(Entries)
+Assert ($releasedEntries.Count -eq 1 -and $releasedEntries[0].DisplayVersion -eq '1.3.0') 'the released install has one 1.3.0 list entry'
+New-Item -ItemType Directory -Force $data | Out-Null
+$settingXml = '<?xml version="1.0"?><ReversiSetting><mMode>0</mMode><mType>0</mType><mMasuCntMenu>3</mMasuCntMenu><mMasuCnt>10</mMasuCnt><mGameSpd>0</mGameSpd></ReversiSetting>'
+$recordXml = '<?xml version="1.0"?><ReversiRecord><mWin><int>4</int><int>0</int><int>0</int><int>0</int></mWin><mDraw><int>0</int><int>0</int><int>0</int><int>0</int></mDraw><mLose><int>1</int><int>0</int><int>0</int><int>0</int></mLose></ReversiRecord>'
+Set-Content -Path $settings -Encoding UTF8 $settingXml
+Set-Content -Path (Join-Path $data 'Record.xml') -Encoding UTF8 $recordXml
+Set-Content -Path (Join-Path $data 'Update.xml') -Encoding UTF8 '<?xml version="1.0"?><ReversiUpdateState><mAuto>false</mAuto></ReversiUpdateState>'
+$releasedGame = Start-Process $exe -PassThru
+Wait-Title $releasedGame 'Reversi - 弱い 4勝 0分 1敗'
+Assert ($releasedGame.MainWindowTitle -eq 'Reversi - 弱い 4勝 0分 1敗') 'released 1.3.0 reads the record and opens with the expected title'
+[void]$releasedGame.CloseMainWindow()
+Assert ($releasedGame.WaitForExit(10000)) 'released 1.3.0 closes after writing settings'
+Assert ((Get-Content $settings -Raw) -match '<mMasuCnt>10</mMasuCnt>') 'released 1.3.0 reads and writes the nondefault settings'
+Run $Installer 'update-released-1.3.0.log'
+Assert (-not (Test-Path "$exe.config")) 'upgrading removes the obsolete exe.config'
+AssertInstalled $Version
+$newVersionGame = Start-Process $exe -PassThru
+Wait-Title $newVersionGame 'Reversi - 弱い 4勝 0分 1敗'
+Assert ($newVersionGame.MainWindowTitle -eq 'Reversi - 弱い 4勝 0分 1敗') 'new app keeps the record in its window title'
+[void]$newVersionGame.CloseMainWindow()
+Assert ($newVersionGame.WaitForExit(10000)) 'new app closes after settings migration'
+Run "$app\unins000.exe" 'upgrade-uninstall.log'
+Wait-Uninstalled 'the upgrade check uninstalls before the baseline checks'
+Get-ChildItem $data -Filter *.xml -ErrorAction SilentlyContinue | Remove-Item -Force
+
 Assert ((Get-Item $sources['ReversiWpf.exe']).VersionInfo.FileVersion -eq "$Version.0") "the app has version $Version"
 Assert ((Get-Item $Installer).VersionInfo.FileVersion.Trim() -in $Version, "$Version.0") "the installer has version $Version"
 
@@ -74,6 +112,7 @@ AssertInstalled $PreviousVersion
 Set-Content $exe 'old'
 Set-Content "$exe.config" 'old'
 Run $Installer 'update.log'
+Assert (-not (Test-Path "$exe.config")) 'the obsolete exe.config is removed by the update'
 AssertInstalled $Version
 
 & (Join-Path $PSScriptRoot 'smoke-app.ps1') $exe
@@ -85,7 +124,7 @@ AssertInstalled $PreviousVersion
 New-Item -ItemType Directory -Force $data | Out-Null
 Set-Content -Path $save -Encoding UTF8 '<?xml version="1.0"?><ReversiSave><mMode>0</mMode><mType>2</mType><mPlayer>1</mPlayer><mMasuCnt>8</mMasuCnt><mUndone>0</mUndone><mMoves>1f4 2d3</mMoves></ReversiSave>'
 $oldGame = Start-Process $exe -PassThru
-Wait-Game $oldGame
+Wait-Title $oldGame '^Reversi( - |$)'
 $updateLog = Join-Path $LogDir 'update-while-open.log'
 $updateArgs = @('/SILENT', '/NORESTART', '/NORESTARTAPPLICATIONS', '/NOCLOSEAPPLICATIONS', '/UPDATE=1', ('/LOG="' + $updateLog + '"'))
 $updater = Start-Process (Resolve-Path $Installer) -PassThru -ArgumentList $updateArgs
@@ -131,12 +170,7 @@ $release = Start-ThreadJob { Start-Sleep -Milliseconds 1500; ($using:lock).Dispo
 Run "$app\unins000.exe" 'uninstall.log'
 $release | Receive-Job -Wait -AutoRemoveJob
 # The uninstaller goes on in a copy of itself for a moment.
-foreach ($i in 1..60) {
-  $left = @(@($app) + $shortcuts | Where-Object { Test-Path $_ }) + @(Entries | ForEach-Object PSPath)
-  if (-not $left) { break }
-  Start-Sleep -Milliseconds 500
-}
-Assert (-not $left) "the uninstaller removes everything ($left)"
+Wait-Uninstalled 'the uninstaller'
 Assert (Test-Path $settings) 'the settings stay'
 Write-Output 'test-installer: ok'
 exit 0
