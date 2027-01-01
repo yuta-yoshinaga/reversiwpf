@@ -189,7 +189,9 @@ try {
   Save-Picture 'setting'
   Click $window 'buttonSave'
   Wait-Closed
-  Assert ((Get-Content $settings -Raw) -match '<mTheme>1</mTheme>') 'the theme is saved'
+  # The app writes the file after the window has closed.
+  [void](Wait-For { (Get-Content $settings -Raw) -match '<mTheme>1</mTheme>' } 'the saved theme')
+  Assert $true 'the theme is saved'
   Wait-Title 'Reversi - 強い 0勝 0分 0敗'
   Wait-Moves '' $false
   Send-Keys '{UP}{UP}{RIGHT}'

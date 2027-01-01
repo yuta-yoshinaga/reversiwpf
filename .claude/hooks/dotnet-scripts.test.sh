@@ -31,7 +31,7 @@ runfail env MODE=failed bash "$TMP/repo/scripts/test.sh"
 grep -q '^tests: 2 passed$' "$TMP/out"; grep -q -- '--filter FullyQualifiedName~X' "$LOG"
 # The settings of the SDK are written by one command before the two parallel builds.
 : >"$LOG"; bash "$TMP/repo/scripts/lint.sh" >"$TMP/out" 2>&1
-prep=$(grep -n '^nuget list source$' "$LOG" | cut -d: -f1); first_build=$(grep -n '^build ' "$LOG" | head -1 | cut -d: -f1); [[ -n $prep && $prep -lt $first_build && $(grep -c '^build ' "$LOG") == 2 ]] || { echo 'FAIL lint does not prepare the SDK before two builds'; cat "$LOG"; exit 1; }
+prep=$(grep -n '^nuget list source$' "$LOG" | cut -d: -f1); first_build=$(grep -n '^build ' "$LOG" | head -1 | cut -d: -f1); [[ -n $prep && $prep -lt $first_build && $(grep -c '^build ' "$LOG") == 3 ]] || { echo 'FAIL lint does not prepare the SDK before three builds'; cat "$LOG"; exit 1; }
 : >"$LOG"; rc=0; env RC=7 bash "$TMP/repo/scripts/lint.sh" >"$TMP/out" 2>&1 || rc=$?
 [[ $rc == 7 ]] || { echo "FAIL lint returned $rc instead of 7"; exit 1; }
 ! grep -q '^build ' "$LOG" || { echo 'FAIL lint builds after the preparation failed'; exit 1; }
