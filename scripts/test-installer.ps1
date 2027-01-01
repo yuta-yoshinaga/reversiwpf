@@ -31,8 +31,10 @@ function Entries {
     Get-ItemProperty "$_\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue
   } | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -like '*ReversiWpf*' })
 }
+# A program of the CI machine sometimes holds the new exe. The installer would close it, and then the whole machine stops responding.
+# So the installer must not close any program here.
 function Run($file, $log, [switch]$MustFail) {
-  $process = Start-Process (Resolve-Path $file) -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$LogDir\$log`""
+  $process = Start-Process (Resolve-Path $file) -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOCLOSEAPPLICATIONS', "/LOG=`"$LogDir\$log`""
   if (-not $process.WaitForExit(120000)) { $process.Kill(); throw "test-installer: FAILED: $log did not end in 2 minutes" }
   Assert (($process.ExitCode -ne 0) -eq [bool]$MustFail) "$log exit code is $($process.ExitCode)"
 }
@@ -85,7 +87,7 @@ Set-Content -Path $save -Encoding UTF8 '<?xml version="1.0"?><ReversiSave><mMode
 $oldGame = Start-Process $exe -PassThru
 Wait-Game $oldGame
 $updateLog = Join-Path $LogDir 'update-while-open.log'
-$updateArgs = @('/SILENT', '/NORESTART', '/NORESTARTAPPLICATIONS', '/UPDATE=1', ('/LOG="' + $updateLog + '"'))
+$updateArgs = @('/SILENT', '/NORESTART', '/NORESTARTAPPLICATIONS', '/NOCLOSEAPPLICATIONS', '/UPDATE=1', ('/LOG="' + $updateLog + '"'))
 $updater = Start-Process (Resolve-Path $Installer) -PassThru -ArgumentList $updateArgs
 Start-Sleep -Seconds 2
 $updater.Refresh()

@@ -37,6 +37,8 @@ root = pathlib.Path(sys.argv[1])
 release = (root/'.github/workflows/release-tag.yml').read_text()
 ci = (root/'.github/workflows/ci.yml').read_text()
 action = (root/'.github/actions/windows-app/action.yml').read_text()
+installer_test = (root/'scripts/test-installer.ps1').read_text()
+iss = (root/'installer/reversiwpf.iss').read_text()
 def in_order(text, names):
     order = [text.index(x) for x in names]
     assert order == sorted(order), names
@@ -50,6 +52,12 @@ assert re.search(r'immutableCreate: true', release), 'a release must not be publ
 assert re.search(r'commit: \$\{\{ github\.sha \}\}', release)
 assert release.count('contents: write') == 1
 assert re.search(r'needs: version\n', release) and re.search(r'needs: \[version, build\]', release)
+run = re.search(r'(?ms)^function Run\b.*?^}', installer_test)
+assert run and "'/NOCLOSEAPPLICATIONS'" in run.group(), 'installer test Run must disable closing applications'
+update_args = re.search(r'(?m)^\$updateArgs\s*=\s*@\(([^\n]*)\)', installer_test)
+assert update_args and "'/NOCLOSEAPPLICATIONS'" in update_args.group(1), 'update installer test must disable closing applications'
+# Inno Setup defaults CloseApplications to yes; keep the distributable installer on that default.
+assert not re.search(r'(?im)^\s*CloseApplications\s*=\s*no\s*$', iss), 'installer must keep CloseApplications=yes'
 P
 
 # Installed copies are found by these values, so they must never change.
