@@ -33,6 +33,7 @@ Run `bash scripts/lint.sh` once after cloning. The first run downloads the NuGet
 - `ReversiWpf.sln` contains the SDK-style WPF app. The xUnit test project is `ReversiWpf.Tests/` and is intentionally separate from the solution.
 - `tools/UpdateTest/` is a Windows-only UI automation test that drives an installed app through self-update using a local HTTPS GitHub proxy. It has no project reference to the app.
 - Files listed in `.claude/hooks/shared-hooks.manifest` are shared copies from repo-standards at the revision in `scripts/shared-hooks.conf`. Update their source there first, then use `bash scripts/shared-hooks.sh sync <commit>` with a commit from its `main`; CI checks for differences. `csharp-build-guard.sh` is specific to this repository.
+- In this repository, some files of `Model/` are copies of reversiform; `scripts/check_design.py` of repo-standards has the list, and CI fails when one differs from `develop` there. Change them in the source, then run `check_design.py sync reversiwpf`.
 
 ## Testing
 
