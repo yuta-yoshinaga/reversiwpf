@@ -22,6 +22,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check the shared hooks
         run: scripts/shared-hooks.sh check
+      - name: Check the design and the copied code
+        uses: yuta-yoshinaga/repo-standards/.github/actions/design@66decdde712d325beb8528e7168a3fc62b495f29
       - name: Run hook tests
         run: bash scripts/hooks-test.sh
 
