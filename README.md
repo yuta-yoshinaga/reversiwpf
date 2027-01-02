@@ -49,15 +49,16 @@ Windows 10 (バージョン 1607) 以降の 64 ビット版が必要です。.NE
 
 ## 仕組み
 
-クラスの説明は [API ドキュメント](https://yuta-yoshinaga.github.io/reversiwpf/) で読めます。`develop` にマージするたびに更新されます。
-
 | 場所 | 役割 |
 |---|---|
-| `ReversiWpf/Model/` | UI に依存しないゲームのロジックを置いています |
-| `ReversiWpf/MainWindow.xaml` | メイン画面のレイアウトを定義しています |
-| `ReversiWpf/MainWindow.xaml.cs` | メイン画面の処理を実装しています |
-| `ReversiWpf/SettingWindow.xaml` | 設定画面のレイアウトを定義しています |
-| `ReversiWpf.Tests/` | Model の xUnit 試験を置いています |
+| `ReversiWpf/Model/` | ルール、CPU、設定、戦績、更新の確認。画面には依存しない |
+| `ReversiWpf/MainWindow.xaml` | 対局の画面 |
+| `ReversiWpf/SettingWindow.xaml` | 設定の画面 |
+| `ReversiWpf.Tests/` | `Model/` の試験 |
+| `tools/UpdateTest/` | Windows で本物のアプリを操作する試験 |
+| `installer/` | インストーラーの設定 |
+
+クラスの説明は [API ドキュメント](https://yuta-yoshinaga.github.io/reversiwpf/) で読めます。`develop` にマージするたびに更新されます。
 
 ## ほかの版
 
@@ -82,8 +83,8 @@ Docker または .NET SDK 10 が必要です。
 
 | コマンド | 内容 |
 |---|---|
-| `bash scripts/lint.sh` | アプリと試験プロジェクトをビルドします |
-| `bash scripts/test.sh` | Model の xUnit 試験を実行します |
+| `bash scripts/lint.sh` | アプリと試験のビルド。警告があれば失敗 |
+| `bash scripts/test.sh` | `Model/` の試験 |
 
 ほかのコマンドと開発の決まりは [CLAUDE.md](CLAUDE.md) にあります。変更は `develop` 向けの Pull Request で送ってください。
 
